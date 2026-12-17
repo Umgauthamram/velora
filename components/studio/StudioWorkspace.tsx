@@ -1,0 +1,559 @@
+"use client";
+
+import {
+  FolderKanban,
+  LogOut,
+  Menu,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Paperclip,
+  Plus,
+  Send,
+  Settings,
+  Shield,
+  Sparkles,
+  Wand2,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { StatusBadge } from "../ui/StatusBadge.tsx";
+import { ThemeToggle } from "../ui/ThemeToggle.tsx";
+import { VeloraLogo } from "../ui/VeloraLogo.tsx";
+
+export interface StudioUserSummary {
+  id: string;
+  email: string;
+  displayName: string | null;
+  role: "user" | "admin" | "super_admin";
+  imageTickets: number;
+  videoTickets: number;
+}
+
+export interface StudioConversationSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+
+interface ThreadMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  skill: string;
+  attachmentName?: string;
+}
+
+const STARTERS = [
+  {
+    title: "Product photograph",
+    description: "Matte black perfume bottle on pale stone in soft morning light",
+    prompt:
+      "Create one photo of a matte black perfume bottle on pale stone in soft morning light.",
+    skill: "Product Photo",
+  },
+  {
+    title: "Warm lighting study",
+    description: "Ceramic pour-over kettle beside linen in golden hour light",
+    prompt:
+      "Create one editorial photo of a matte ceramic pour-over kettle on warm oak in golden hour light.",
+    skill: "Warm Lighting",
+  },
+  {
+    title: "Minimalist packaging",
+    description: "Frosted glass serum dropper with crisp studio shadows",
+    prompt:
+      "Create one clean studio photo of a frosted glass serum bottle on brushed travertine.",
+    skill: "Clean Background",
+  },
+  {
+    title: "Botanical still life",
+    description: "Olive branch and amber apothecary jar on plaster",
+    prompt:
+      "Create one natural-light still life of an amber glass jar beside an olive branch on textured plaster.",
+    skill: "Editorial",
+  },
+] as const;
+
+const SKILLS = [
+  "Product Photo",
+  "Warm Lighting",
+  "Clean Background",
+  "Editorial",
+] as const;
+
+export function StudioWorkspace({
+  user,
+  recentConversations,
+}: {
+  user: StudioUserSummary;
+  recentConversations: StudioConversationSummary[];
+}) {
+  const router = useRouter();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [chatTitle, setChatTitle] = useState("Untitled Studio");
+  const [messages, setMessages] = useState<ThreadMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [selectedSkill, setSelectedSkill] = useState<string>(SKILLS[0]);
+  const [attachment, setAttachment] = useState<{
+    name: string;
+    previewUrl: string;
+  } | null>(null);
+  const [sending, setSending] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const threadContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const isAdmin = user.role === "admin" || user.role === "super_admin";
+  const canSend = draft.trim().length > 0 && !sending;
+
+  function handleSelectStarter(starter: (typeof STARTERS)[number]) {
+    setDraft(starter.prompt);
+    setSelectedSkill(starter.skill);
+    textareaRef.current?.focus();
+  }
+
+  function handleNewChat() {
+    setMessages([]);
+    setChatTitle("Untitled Studio");
+    setDraft("");
+    setAttachment(null);
+    setMobileMenuOpen(false);
+    textareaRef.current?.focus();
+  }
+
+  function handleAttachmentChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Choose a JPEG, PNG or WebP up to 10 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("This file is too large. Choose a file up to 10 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(file);
+    setAttachment({ name: file.name, previewUrl });
+  }
+
+  async function handleSubmit() {
+    const trimmed = draft.trim();
+    if (!trimmed || sending) return;
+
+    setSending(true);
+    try {
+      const userMessage: ThreadMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content: trimmed,
+        skill: selectedSkill,
+        attachmentName: attachment?.name,
+      };
+
+      const assistantNotice: ThreadMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content:
+          "Prompt queued in Studio workspace. Ticket reservation and live fal progress streaming connect in Phases 13–14.",
+        skill: selectedSkill,
+      };
+
+      setMessages((prev) => [...prev, userMessage, assistantNotice]);
+      if (chatTitle === "Untitled Studio") {
+        setChatTitle(trimmed.slice(0, 42));
+      }
+      setDraft("");
+      setAttachment(null);
+    } catch {
+      // Preserve draft and attachment if submission fails.
+      toast.error("Could not send request. Your draft has been kept.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/login");
+    router.refresh();
+  }
+
+  const sidebarContent = (
+    <div className="flex flex-col h-full bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)]">
+      <div className="h-[60px] px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)]">
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 text-[var(--text-primary)] font-medium tracking-tight overflow-hidden"
+        >
+          <VeloraLogo size={24} />
+          {!sidebarCollapsed ? <span>Velora</span> : null}
+        </Link>
+
+        <button
+          type="button"
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          className="hidden md:inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors cursor-pointer"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen size={18} aria-hidden="true" />
+          ) : (
+            <PanelLeftClose size={18} aria-hidden="true" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileMenuOpen(false)}
+          className="md:hidden inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="p-2.5 space-y-1">
+        <button
+          type="button"
+          onClick={handleNewChat}
+          className="w-full h-10 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-sm font-medium flex items-center gap-2.5 hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          <Plus size={18} aria-hidden="true" />
+          {!sidebarCollapsed ? <span>New chat</span> : null}
+        </button>
+
+        <nav aria-label="Studio navigation" className="pt-2 space-y-1">
+          <Link
+            href="/studio"
+            onClick={() => setMobileMenuOpen(false)}
+            className="h-10 px-3 rounded-lg bg-[var(--bg-card)] text-[var(--text-primary)] text-sm font-medium flex items-center gap-2.5"
+          >
+            <Sparkles size={18} aria-hidden="true" />
+            {!sidebarCollapsed ? <span>Studio</span> : null}
+          </Link>
+
+          <Link
+            href="/studio?view=projects"
+            onClick={() => setMobileMenuOpen(false)}
+            className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
+          >
+            <FolderKanban size={18} aria-hidden="true" />
+            {!sidebarCollapsed ? <span>Projects</span> : null}
+          </Link>
+
+          <Link
+            href="/studio?view=skills"
+            onClick={() => setMobileMenuOpen(false)}
+            className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
+          >
+            <Wand2 size={18} aria-hidden="true" />
+            {!sidebarCollapsed ? <span>Skills</span> : null}
+          </Link>
+
+          <Link
+            href="/studio?view=settings"
+            onClick={() => setMobileMenuOpen(false)}
+            className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
+          >
+            <Settings size={18} aria-hidden="true" />
+            {!sidebarCollapsed ? <span>Settings</span> : null}
+          </Link>
+
+          {isAdmin ? (
+            <Link
+              href="/admin"
+              onClick={() => setMobileMenuOpen(false)}
+              className="h-10 px-3 rounded-lg text-[var(--accent-brand)] hover:bg-[var(--bg-card)] text-sm font-medium flex items-center gap-2.5 transition-colors"
+            >
+              <Shield size={18} aria-hidden="true" />
+              {!sidebarCollapsed ? <span>Admin</span> : null}
+            </Link>
+          ) : null}
+        </nav>
+      </div>
+
+      {!sidebarCollapsed ? (
+        <div className="flex-1 overflow-y-auto px-3 pt-3 border-t border-[var(--border-subtle)]">
+          <p className="px-2 pb-2 text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)]">
+            Recent
+          </p>
+          {recentConversations.length === 0 ? (
+            <p className="px-2 text-xs text-[var(--text-secondary)]">
+              No recent chats yet.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {recentConversations.map((conv) => (
+                <li key={conv.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChatTitle(conv.title);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full h-9 px-2 rounded-lg text-left text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] flex items-center gap-2 truncate cursor-pointer"
+                  >
+                    <MessageSquare
+                      size={14}
+                      className="shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{conv.title}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1" />
+      )}
+
+      <div className="p-3 border-t border-[var(--border-subtle)] space-y-2">
+        {!sidebarCollapsed ? (
+          <div className="px-1 text-xs text-[var(--text-secondary)] truncate">
+            {user.displayName ?? user.email}
+          </div>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          aria-label="Sign out"
+          className="w-full h-9 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <LogOut size={16} aria-hidden="true" />
+          {!sidebarCollapsed ? <span>Sign out</span> : null}
+        </button>
+      </div>
+    </div>
+  );
+
+  const composerBox = (
+    <div className="w-full max-w-[800px] mx-auto rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 sm:p-4 space-y-3">
+      {attachment ? (
+        <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-2.5 py-1.5 text-xs">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={attachment.previewUrl}
+            alt="Reference attachment preview"
+            className="h-8 w-8 rounded object-cover"
+          />
+          <span className="max-w-[180px] truncate text-[var(--text-primary)]">
+            {attachment.name}
+          </span>
+          <button
+            type="button"
+            aria-label="Remove attachment"
+            onClick={() => setAttachment(null)}
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      <textarea
+        ref={textareaRef}
+        rows={2}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void handleSubmit();
+          }
+        }}
+        placeholder="Describe an image or video to create..."
+        aria-label="Prompt composer"
+        className="w-full resize-none bg-transparent text-[15px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/70 focus:outline-none"
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]">
+        <div className="flex items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleAttachmentChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            aria-label="Attach reference image"
+            onClick={() => fileInputRef.current?.click()}
+            className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-xs font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+          >
+            <Paperclip size={16} aria-hidden="true" />
+            <span>Attach</span>
+          </button>
+
+          <label className="sr-only" htmlFor="studio-skill-select">
+            Select skill preset
+          </label>
+          <select
+            id="studio-skill-select"
+            value={selectedSkill}
+            onChange={(e) => setSelectedSkill(e.target.value)}
+            className="h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-2.5 text-xs font-medium text-[var(--text-primary)] focus:outline-none"
+          >
+            {SKILLS.map((skill) => (
+              <option key={skill} value={skill}>
+                {skill}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleSubmit()}
+          disabled={!canSend}
+          className="h-10 px-4 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-sm font-medium inline-flex items-center gap-2 hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+        >
+          <span>{sending ? "Sending..." : "Send"}</span>
+          <Send size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="h-dvh flex bg-[var(--bg-workspace)] text-[var(--text-primary)] overflow-hidden">
+      <aside
+        className={`hidden md:block shrink-0 transition-[width] duration-200 ${
+          sidebarCollapsed ? "w-16" : "w-[240px]"
+        }`}
+      >
+        {sidebarContent}
+      </aside>
+
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div className="w-[240px] h-full">{sidebarContent}</div>
+          <button
+            type="button"
+            aria-label="Close menu backdrop"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex-1 bg-black/50"
+          />
+        </div>
+      ) : null}
+
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="h-[60px] shrink-0 border-b border-[var(--border-subtle)] px-4 sm:px-6 flex items-center justify-between gap-3 bg-[var(--bg-workspace)]">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileMenuOpen(true)}
+              className="md:hidden h-9 w-9 rounded-lg border border-[var(--border-subtle)] inline-flex items-center justify-center text-[var(--text-primary)]"
+            >
+              <Menu size={18} aria-hidden="true" />
+            </button>
+            <h1 className="text-sm sm:text-base font-medium truncate">
+              {chatTitle}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <StatusBadge
+              tone="neutral"
+              label={`Images: ${user.imageTickets} · Videos: ${user.videoTickets}`}
+            />
+            <ThemeToggle />
+            <button
+              type="button"
+              onClick={() =>
+                toast.info("Project saving unlocks after your first generation.")
+              }
+              className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs sm:text-sm font-medium hover:opacity-90 cursor-pointer"
+            >
+              Save
+            </button>
+          </div>
+        </header>
+
+        {messages.length === 0 ? (
+          <main className="flex-1 overflow-y-auto px-4 sm:px-6 py-8 flex flex-col items-center justify-center gap-8">
+            <div className="w-full max-w-[800px] space-y-6 text-center">
+              <div className="space-y-2">
+                <h2 className="text-2xl sm:text-3xl font-medium tracking-tight">
+                  What will you create?
+                </h2>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Pick a starter to fill the draft, or write your own prompt
+                  below.
+                </p>
+              </div>
+
+              {composerBox}
+
+              <div className="grid sm:grid-cols-2 gap-3 text-left">
+                {STARTERS.map((starter) => (
+                  <button
+                    key={starter.title}
+                    type="button"
+                    onClick={() => handleSelectStarter(starter)}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 hover:border-[var(--accent-brand)] transition-colors cursor-pointer space-y-1"
+                  >
+                    <p className="text-sm font-medium text-[var(--text-primary)]">
+                      {starter.title}
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      {starter.description}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </main>
+        ) : (
+          <>
+            <main
+              ref={threadContainerRef}
+              className="flex-1 overflow-y-auto px-4 sm:px-6 py-6"
+            >
+              <div className="max-w-[840px] mx-auto space-y-4">
+                {messages.map((msg) => (
+                  <article
+                    key={msg.id}
+                    className={`rounded-xl border border-[var(--border-subtle)] p-4 text-[15px] leading-relaxed ${
+                      msg.role === "user"
+                        ? "bg-[var(--bg-card)] ml-auto max-w-[85%]"
+                        : "bg-[var(--bg-sidebar)] mr-auto max-w-[90%]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-1.5 text-xs text-[var(--text-secondary)]">
+                      <span>{msg.role === "user" ? "You" : "Velora"}</span>
+                      <span>{msg.skill}</span>
+                    </div>
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                    {msg.attachmentName ? (
+                      <p className="pt-2 text-xs text-[var(--text-secondary)]">
+                        Reference: {msg.attachmentName}
+                      </p>
+                    ) : null}
+                  </article>
+                ))}
+              </div>
+            </main>
+
+            <footer className="shrink-0 border-t border-[var(--border-subtle)] px-4 sm:px-6 py-3 bg-[var(--bg-workspace)]">
+              {composerBox}
+            </footer>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

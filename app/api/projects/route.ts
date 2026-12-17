@@ -7,6 +7,7 @@ import {
 import { getDb } from "../../../lib/db/index.ts";
 import { getOwnedAsset } from "../../../lib/db/ownership.ts";
 import { assets, projectAssets, projects } from "../../../lib/db/schema.ts";
+import { checkRateLimit } from "../../../lib/ratelimit/limiter.ts";
 
 export async function GET() {
   const session = await requireActiveSession();
@@ -14,6 +15,14 @@ export async function GET() {
     return NextResponse.json(
       { ok: false, code: "AUTH_001", message: session.message },
       { status: session.reason === "SERVICE_UNAVAILABLE" ? 503 : 401 }
+    );
+  }
+
+  const rl = await checkRateLimit("read", session.user.id);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { ok: false, code: rl.code, message: rl.message },
+      { status: rl.status }
     );
   }
 
@@ -72,6 +81,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, code: "AUTH_001", message: session.message },
       { status: session.reason === "SERVICE_UNAVAILABLE" ? 503 : 401 }
+    );
+  }
+
+  const rl = await checkRateLimit("write", session.user.id);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { ok: false, code: rl.code, message: rl.message },
+      { status: rl.status }
     );
   }
 

@@ -16,6 +16,14 @@ interface OverviewData {
     activeJobs: number;
     failures: number;
   };
+  provider: {
+    alias: string;
+    hasApiKey: boolean;
+    keyFingerprint: string;
+    billingStatus: string;
+    dailyBudgetUsd: number;
+    checkedAt: string;
+  };
   recentRequests: Array<{
     id: string;
     ownerEmail: string;
@@ -231,6 +239,27 @@ export function AdminConsole({
                   <p className="text-2xl font-medium mt-1">{value}</p>
                 </div>
               ))}
+            </div>
+
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">
+                  Provider: {overview.provider.alias}
+                </p>
+                <p className="text-[var(--text-secondary)]">
+                  Key: {overview.provider.keyFingerprint} · Daily budget: $
+                  {overview.provider.dailyBudgetUsd.toFixed(2)}
+                </p>
+              </div>
+              <div className="text-right space-y-1">
+                <StatusBadge
+                  tone={overview.provider.hasApiKey ? "neutral" : "warning"}
+                  label={overview.provider.billingStatus}
+                />
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Checked {new Date(overview.provider.checkedAt).toLocaleTimeString()}
+                </p>
+              </div>
             </div>
 
             <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">

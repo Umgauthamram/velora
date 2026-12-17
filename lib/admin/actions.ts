@@ -62,12 +62,26 @@ export async function getAdminOverview() {
     .orderBy(desc(creditLedger.createdAt))
     .limit(30);
 
+  const falKey = process.env.FAL_KEY?.trim() ?? "";
+  const billingKey = process.env.FAL_BILLING_KEY?.trim() ?? "";
+  const dailyBudget = Number(process.env.AI_DAILY_BUDGET_USD?.trim() ?? "0");
+
   return {
     counts: {
       users: Number(userStats?.total ?? 0),
       requests: Number(genStats?.total ?? 0),
       activeJobs: Number(activeStats?.total ?? 0),
       failures: Number(failedStats?.total ?? 0),
+    },
+    provider: {
+      alias: "default-fal",
+      hasApiKey: Boolean(falKey),
+      keyFingerprint: falKey ? `****${falKey.slice(-4)}` : "Not configured",
+      billingStatus: billingKey
+        ? "Billing key configured"
+        : "Balance unavailable",
+      dailyBudgetUsd: Number.isFinite(dailyBudget) ? dailyBudget : 0,
+      checkedAt: new Date().toISOString(),
     },
     recentRequests: recentRequests.map((r) => ({
       id: r.id,

@@ -4,6 +4,7 @@ import {
   requireActiveSession,
 } from "../../../lib/auth/session.ts";
 import { startGenerationJob } from "../../../lib/generations/runner.ts";
+import { checkRateLimit } from "../../../lib/ratelimit/limiter.ts";
 
 export async function POST(request: Request) {
   if (!assertSameOrigin(request)) {
@@ -30,6 +31,14 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { ok: false, code, message: session.message },
       { status }
+    );
+  }
+
+  const rl = await checkRateLimit("generation", session.user.id);
+  if (!rl.ok) {
+    return NextResponse.json(
+      { ok: false, code: rl.code, message: rl.message },
+      { status: rl.status }
     );
   }
 

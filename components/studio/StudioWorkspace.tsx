@@ -110,6 +110,8 @@ export function StudioWorkspace({
   const [attachment, setAttachment] = useState<{
     name: string;
     previewUrl: string;
+    assetId?: string;
+    uploading?: boolean;
   } | null>(null);
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -204,7 +206,7 @@ export function StudioWorkspace({
     }
   }
 
-  function handleAttachmentChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleAttachmentChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -221,7 +223,37 @@ export function StudioWorkspace({
     }
 
     const previewUrl = URL.createObjectURL(file);
-    setAttachment({ name: file.name, previewUrl });
+    setAttachment({ name: file.name, previewUrl, uploading: true });
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/uploads", {
+        method: "POST",
+        body: formData,
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        asset?: { id: string; previewUrl: string };
+        message?: string;
+      };
+
+      if (!res.ok || !data.ok || !data.asset) {
+        toast.error(data.message ?? "Upload failed. Replace or remove file.");
+        setAttachment({ name: file.name, previewUrl, uploading: false });
+        return;
+      }
+
+      setAttachment({
+        name: file.name,
+        previewUrl,
+        assetId: data.asset.id,
+        uploading: false,
+      });
+    } catch {
+      toast.error("Upload failed. Replace or remove file.");
+      setAttachment({ name: file.name, previewUrl, uploading: false });
+    }
   }
 
   async function handleSubmit() {
@@ -462,6 +494,7 @@ export function StudioWorkspace({
           />
           <span className="max-w-[180px] truncate text-[var(--text-primary)]">
             {attachment.name}
+            {attachment.uploading ? " (Uploading...)" : ""}
           </span>
           <button
             type="button"

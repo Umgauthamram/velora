@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SettingsView } from "../../components/settings/SettingsView.tsx";
+import { SettingsSkeleton } from "../../components/ui/PageSkeletons.tsx";
 import { requireActiveSession } from "../../lib/auth/session.ts";
 import { getBudgetStatus } from "../../lib/generations/tickets.ts";
 
@@ -38,13 +39,7 @@ async function SettingsGate() {
 
 export default function SettingsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-secondary)] flex items-center justify-center text-sm">
-          Loading settings...
-        </div>
-      }
-    >
+    <Suspense fallback={<SettingsSkeleton />}>
       <SettingsGate />
     </Suspense>
   );

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { StudioWorkspace } from "../../components/studio/StudioWorkspace.tsx";
+import { StudioSkeleton } from "../../components/ui/PageSkeletons.tsx";
 import { requireActiveSession } from "../../lib/auth/session.ts";
 import { loadOwnedConversationThread } from "../../lib/conversations/history.ts";
 import { listOwnedConversations } from "../../lib/db/ownership.ts";
@@ -68,11 +69,13 @@ async function StudioGate({
     redirect("/login?callbackUrl=/studio");
   }
 
-  const recent = await listOwnedConversations(session.user.id, 15);
+  const [recent, initialConversation] = await Promise.all([
+    listOwnedConversations(session.user.id, 15),
+    chatId
+      ? loadOwnedConversationThread(session.user.id, chatId)
+      : Promise.resolve(null),
+  ]);
   const budget = getBudgetStatus();
-  const initialConversation = chatId
-    ? await loadOwnedConversationThread(session.user.id, chatId)
-    : null;
 
   return (
     <StudioWorkspace
@@ -120,13 +123,7 @@ export default function StudioPage({
   searchParams: Promise<{ chat?: string; skill?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-secondary)] flex items-center justify-center text-sm">
-          Loading Studio...
-        </div>
-      }
-    >
+    <Suspense fallback={<StudioSkeleton />}>
       <StudioParamsLoader searchParams={searchParams} />
     </Suspense>
   );

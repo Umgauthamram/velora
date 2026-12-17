@@ -2,6 +2,7 @@ import { ArrowRight, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SkillsSkeleton } from "../../components/ui/PageSkeletons.tsx";
 import { StatusBadge } from "../../components/ui/StatusBadge.tsx";
 import { ThemeToggle } from "../../components/ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../../components/ui/VeloraLogo.tsx";
@@ -79,13 +80,7 @@ async function SkillsGate() {
 
 export default function SkillsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-secondary)] flex items-center justify-center text-sm">
-          Loading skills...
-        </div>
-      }
-    >
+    <Suspense fallback={<SkillsSkeleton />}>
       <SkillsGate />
     </Suspense>
   );

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AdminConsole } from "../../components/admin/AdminConsole.tsx";
+import { AdminSkeleton } from "../../components/ui/PageSkeletons.tsx";
 import { getAdminOverview, listAdminUsers } from "../../lib/admin/actions.ts";
 import { requireAdminSession } from "../../lib/admin/guards.ts";
 
@@ -47,13 +48,7 @@ async function AdminGate() {
 
 export default function AdminPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-secondary)] flex items-center justify-center text-sm">
-          Loading admin console...
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminSkeleton />}>
       <AdminGate />
     </Suspense>
   );

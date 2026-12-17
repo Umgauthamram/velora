@@ -53,11 +53,19 @@ export async function requireActiveSession(): Promise<ActiveSessionResult> {
   }
 
   let storedRaw: string | StoredSession | null = null;
+  let freshUser: typeof users.$inferSelect | undefined;
+
+  const db = getDb();
   try {
     const redis = getRedis();
-    storedRaw = await redis.get<string | StoredSession>(
-      redisKey("session", sessionUser.sessionId)
-    );
+    const [redisResult, dbRows] = await Promise.all([
+      redis.get<string | StoredSession>(
+        redisKey("session", sessionUser.sessionId)
+      ),
+      db.select().from(users).where(eq(users.id, sessionUser.id)).limit(1),
+    ]);
+    storedRaw = redisResult;
+    freshUser = dbRows[0];
   } catch {
     return {
       ok: false,
@@ -95,13 +103,6 @@ export async function requireActiveSession(): Promise<ActiveSessionResult> {
       message: "Sign in again to continue.",
     };
   }
-
-  const db = getDb();
-  const [freshUser] = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, sessionUser.id))
-    .limit(1);
 
   if (!freshUser || freshUser.status === "suspended") {
     return {

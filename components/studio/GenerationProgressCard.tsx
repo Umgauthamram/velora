@@ -29,6 +29,7 @@ export function GenerationProgressCard({
   snapshot,
   videoEnabled = false,
   videoDisabledReason = null,
+  streamDisconnected = false,
   onRespond,
   onReconnect,
   onEdit,
@@ -39,6 +40,7 @@ export function GenerationProgressCard({
   snapshot: GenerationSnapshot;
   videoEnabled?: boolean;
   videoDisabledReason?: string | null;
+  streamDisconnected?: boolean;
   onRespond?: (
     generationId: string,
     decision: "approve" | "decline",
@@ -204,6 +206,20 @@ export function GenerationProgressCard({
               Decline
             </button>
           </div>
+        </div>
+      ) : null}
+
+      {isActive && streamDisconnected && onReconnect ? (
+        <div className="rounded-lg border border-amber-300/60 dark:border-amber-800/60 bg-amber-100/40 dark:bg-amber-950/30 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+          <span>Connection interrupted. Last known status preserved.</span>
+          <button
+            type="button"
+            onClick={() => onReconnect(snapshot.id)}
+            className="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>Check status</span>
+          </button>
         </div>
       ) : null}
 

@@ -26,7 +26,12 @@ import {
   isPrivateStorageKey,
   toBrowserAssetUrl,
 } from "../storage/blob.ts";
-import { reserveDailySpend, settleDailySpend } from "./budget.ts";
+import {
+  isDemoSimulationAllowed,
+  isGlobalGenerationPaused,
+  reserveDailySpend,
+  settleDailySpend,
+} from "./budget.ts";
 import {
   finalizeGenerationTicket,
   reserveGenerationTicket,
@@ -192,7 +197,13 @@ export async function startGenerationJob(params: {
           expiresInSeconds: 300,
         });
       } catch {
-        sourceImageUrl = null;
+        return {
+          ok: false as const,
+          status: 422,
+          code: "MEDIA_003",
+          message:
+            "The selected reference image is unavailable. Please re-upload or choose another image.",
+        };
       }
     } else {
       sourceImageUrl = ownedSource.storageKey;
@@ -238,6 +249,11 @@ export async function startGenerationJob(params: {
     })
     .returning();
 
+  const isDemoMode =
+    (!process.env.FAL_KEY?.trim() ||
+      Number(process.env.AI_DAILY_BUDGET_USD?.trim() ?? "0") <= 0) &&
+    isDemoSimulationAllowed();
+
   const reservation = await reserveGenerationTicket({
     ownerId: params.ownerId,
     conversationId,
@@ -246,6 +262,7 @@ export async function startGenerationJob(params: {
     mediaType,
     model,
     prompt: trimmedPrompt,
+    isDemo: isDemoMode,
   });
 
   if (!reservation.ok) {
@@ -253,7 +270,8 @@ export async function startGenerationJob(params: {
       reservation.code === "ACTIVE_JOB_EXISTS"
         ? 409
         : reservation.code === "INSUFFICIENT_TICKETS" ||
-            reservation.code === "VIDEO_BUDGET_MISSING"
+            reservation.code === "VIDEO_BUDGET_MISSING" ||
+            reservation.code === "GLOBAL_CONCURRENCY_LIMIT"
           ? 429
           : 403;
     const errorCode =
@@ -297,6 +315,32 @@ export async function startGenerationJob(params: {
     }
 
     if (spend.mode === "live") {
+      if (
+        verifiedSourceAssetId &&
+        (!sourceImageUrl || !/^https?:\/\//i.test(sourceImageUrl))
+      ) {
+        await settleDailySpend({
+          generationId: gen.id,
+          unbilled: true,
+          outcome: "failed",
+        });
+        await finalizeGenerationTicket({
+          generationId: gen.id,
+          ownerId: params.ownerId,
+          outcome: "failed",
+          errorCode: "MEDIA_003",
+          errorMessage:
+            "The selected reference image could not be resolved for live editing.",
+        });
+        return {
+          ok: false as const,
+          status: 422,
+          code: "MEDIA_003",
+          message:
+            "The selected reference image could not be resolved. Please re-upload or select another image.",
+        };
+      }
+
       try {
         if (!remoteConversationId) {
           const remoteConv = await createAgentConversation(conversationTitle);
@@ -314,7 +358,7 @@ export async function startGenerationJob(params: {
         const agentRes = await createAgentResponse({
           prompt: guidedPrompt,
           conversationId: remoteConversationId,
-          idempotencyKey: params.clientSubmissionId,
+          idempotencyKey: `velora:${gen.id}`,
           sourceImageUrl,
         });
 
@@ -464,20 +508,44 @@ export async function pollAndAdvanceGeneration(
   return syncGenerationFromAgentResponse(gen, ownerId, agentResponse);
 }
 
+const STATUS_RANK: Record<GenerationSnapshot["status"], number> = {
+  preparing: 0,
+  queued: 1,
+  generating: 2,
+  awaiting_input: 3,
+  completed: 4,
+  failed: 4,
+  cancelled: 4,
+};
+
 export async function syncGenerationFromAgentResponse(
   gen: typeof generations.$inferSelect,
   ownerId: string,
   agentResponse: AgentResponseView
 ): Promise<GenerationSnapshot> {
+  // Terminal states stay terminal across late/duplicate snapshots
+  if (
+    gen.status === "completed" ||
+    gen.status === "failed" ||
+    gen.status === "cancelled"
+  ) {
+    return buildSnapshot(gen);
+  }
+
   const db = getDb();
   const plain = mapAgentResponseToPlainSnapshot(agentResponse, gen.mediaType);
 
   if (plain.mappedStatus === "queued" || plain.mappedStatus === "generating") {
-    if (gen.status !== plain.mappedStatus) {
+    if (STATUS_RANK[plain.mappedStatus] > STATUS_RANK[gen.status]) {
       const [next] = await db
         .update(generations)
         .set({ status: plain.mappedStatus, updatedAt: new Date() })
-        .where(eq(generations.id, gen.id))
+        .where(
+          and(
+            eq(generations.id, gen.id),
+            eq(generations.status, gen.status)
+          )
+        )
         .returning();
       return buildSnapshot(next ?? gen, plain.outputText || null);
     }
@@ -524,6 +592,27 @@ export async function syncGenerationFromAgentResponse(
       .where(eq(assets.generationId, gen.id))
       .limit(1);
 
+    const hasMismatchedMediaType =
+      Boolean(plain.primaryFile?.url) &&
+      plain.primaryFile!.mediaType !== gen.mediaType;
+
+    if (hasMismatchedMediaType) {
+      await settleDailySpend({
+        generationId: gen.id,
+        settledUsd:
+          plain.usage?.cost?.settled ?? plain.usage?.cost?.estimated ?? null,
+        outcome: "failed",
+      });
+      const failed = await finalizeGenerationTicket({
+        generationId: gen.id,
+        ownerId,
+        outcome: "failed",
+        errorCode: "GEN_002",
+        errorMessage: `Expected ${gen.mediaType} output but received ${plain.primaryFile!.mediaType}.`,
+      });
+      return buildSnapshot(failed ?? gen, plain.outputText || null);
+    }
+
     if (!existingAsset && plain.primaryFile?.url) {
       const [sourceMsg] = await db
         .select({ pendingQuestion: messages.pendingQuestion })
@@ -565,6 +654,8 @@ export async function syncGenerationFromAgentResponse(
       return buildSnapshot(failed ?? gen);
     }
 
+    const isTextOnly = !existingAsset && !plain.primaryFile?.url && Boolean(plain.outputText);
+
     await settleDailySpend({
       generationId: gen.id,
       settledUsd:
@@ -576,15 +667,30 @@ export async function syncGenerationFromAgentResponse(
       generationId: gen.id,
       ownerId,
       outcome: "completed",
+      consumeTicket: !isTextOnly,
     });
 
-    if (plain.outputText && gen.status !== "completed") {
-      await db.insert(messages).values({
-        conversationId: gen.conversationId,
-        ownerId,
-        role: "assistant",
-        content: plain.outputText,
-      });
+    if (plain.outputText) {
+      const [existingAssistant] = await db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.conversationId, gen.conversationId),
+            eq(messages.role, "assistant"),
+            eq(messages.content, plain.outputText)
+          )
+        )
+        .limit(1);
+
+      if (!existingAssistant) {
+        await db.insert(messages).values({
+          conversationId: gen.conversationId,
+          ownerId,
+          role: "assistant",
+          content: plain.outputText,
+        });
+      }
     }
 
     return buildSnapshot(completed ?? gen, plain.outputText || null);
@@ -639,6 +745,10 @@ export async function respondToGenerationQuestion(params: {
   const isSimulated = Boolean(gen.providerResponseId?.startsWith("sim:"));
 
   if (!isSimulated && gen.providerResponseId && process.env.FAL_KEY?.trim()) {
+    if (params.decision === "approve" && (await isGlobalGenerationPaused())) {
+      return buildSnapshot(gen);
+    }
+
     const db = getDb();
     const [sourceMsg] = await db
       .select({ pendingQuestion: messages.pendingQuestion })

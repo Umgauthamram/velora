@@ -4,6 +4,49 @@ export const RESET_TIMEZONE = "UTC";
 const MICRO_USD_PER_USD = 1_000_000;
 const DEFAULT_MAX_IMAGE_COST_USD = 0.1;
 const DEFAULT_MAX_VIDEO_COST_USD = 0.5;
+const SPEND_TTL_SECONDS = 60 * 60 * 48;
+
+const RESERVE_SPEND_LUA = `
+local reservedKey = KEYS[1]
+local settledKey = KEYS[2]
+local pendingKey = KEYS[3]
+local markerKey = KEYS[4]
+
+local dateKey = ARGV[1]
+local estimated = tonumber(ARGV[2])
+local dailyBudget = tonumber(ARGV[3])
+local ttl = tonumber(ARGV[4])
+
+local existing = redis.call("GET", markerKey)
+if existing then
+  local sep = string.find(existing, "|")
+  local amt = sep and tonumber(string.sub(existing, sep + 1)) or estimated
+  return { 1, amt or 0 }
+end
+
+local reserved = tonumber(redis.call("GET", reservedKey) or "0")
+local settled = tonumber(redis.call("GET", settledKey) or "0")
+local pending = tonumber(redis.call("GET", pendingKey) or "0")
+
+if (reserved + settled + pending + estimated) > dailyBudget then
+  return { 0, reserved + settled + pending }
+end
+
+redis.call("INCRBY", reservedKey, estimated)
+redis.call("EXPIRE", reservedKey, ttl)
+redis.call("SET", markerKey, dateKey .. "|" .. tostring(estimated), "EX", ttl)
+return { 1, estimated }
+`;
+
+const CLAIM_MARKER_LUA = `
+local markerKey = KEYS[1]
+local val = redis.call("GET", markerKey)
+if not val then
+  return nil
+end
+redis.call("DEL", markerKey)
+return val
+`;
 
 export function usdToMicroUsd(usd: number): number {
   if (!Number.isFinite(usd) || usd <= 0) return 0;
@@ -72,6 +115,7 @@ export type ReserveDailySpendResult =
       ok: true;
       mode: "live" | "demo";
       reservedMicroUsd: number;
+      dateUtc: string;
     }
   | {
       ok: false;
@@ -83,6 +127,7 @@ export type ReserveDailySpendResult =
 export async function reserveDailySpend(params: {
   generationId: string;
   mediaType: "image" | "video";
+  now?: Date;
 }): Promise<ReserveDailySpendResult> {
   if (await isGlobalGenerationPaused()) {
     return {
@@ -98,6 +143,7 @@ export async function reserveDailySpend(params: {
     Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : 0
   );
   const hasFalKey = Boolean(process.env.FAL_KEY?.trim());
+  const dateKey = getUtcDateKey(params.now);
 
   if (dailyBudgetMicroUsd <= 0 || !hasFalKey) {
     if (isDemoSimulationAllowed()) {
@@ -105,6 +151,7 @@ export async function reserveDailySpend(params: {
         ok: true,
         mode: "demo",
         reservedMicroUsd: 0,
+        dateUtc: dateKey,
       };
     }
 
@@ -117,33 +164,20 @@ export async function reserveDailySpend(params: {
   }
 
   const estimatedMicroUsd = getEstimatedMaxCostMicroUsd(params.mediaType);
-  const dateKey = getUtcDateKey();
   const reservedKey = redisKey("spend", dateKey, "reserved_microusd");
   const settledKey = redisKey("spend", dateKey, "settled_microusd");
+  const pendingKey = redisKey("spend", dateKey, "pending_microusd");
   const jobMarkerKey = redisKey("spend", "job", params.generationId);
 
   try {
     const redis = getRedis();
+    const res = (await redis.eval(
+      RESERVE_SPEND_LUA,
+      [reservedKey, settledKey, pendingKey, jobMarkerKey],
+      [dateKey, estimatedMicroUsd, dailyBudgetMicroUsd, SPEND_TTL_SECONDS]
+    )) as [number, number];
 
-    // Idempotency: if this generation already reserved budget, return it.
-    const existingMarker = await redis.get<string>(jobMarkerKey);
-    if (existingMarker !== null) {
-      return {
-        ok: true,
-        mode: "live",
-        reservedMicroUsd: Number(existingMarker) || 0,
-      };
-    }
-
-    const [currentReservedRaw, currentSettledRaw] = await Promise.all([
-      redis.get<number>(reservedKey),
-      redis.get<number>(settledKey),
-    ]);
-
-    const currentReserved = Number(currentReservedRaw ?? 0);
-    const currentSettled = Number(currentSettledRaw ?? 0);
-
-    if (currentReserved + currentSettled + estimatedMicroUsd > dailyBudgetMicroUsd) {
+    if (!Array.isArray(res) || res[0] !== 1) {
       return {
         ok: false,
         status: 429,
@@ -152,16 +186,11 @@ export async function reserveDailySpend(params: {
       };
     }
 
-    await Promise.all([
-      redis.incrby(reservedKey, estimatedMicroUsd),
-      redis.expire(reservedKey, 60 * 60 * 48),
-      redis.set(jobMarkerKey, String(estimatedMicroUsd), { ex: 60 * 60 * 48 }),
-    ]);
-
     return {
       ok: true,
       mode: "live",
-      reservedMicroUsd: estimatedMicroUsd,
+      reservedMicroUsd: Number(res[1]) || estimatedMicroUsd,
+      dateUtc: dateKey,
     };
   } catch {
     // Fail closed on paid traffic if budget store is unreachable
@@ -177,42 +206,65 @@ export async function reserveDailySpend(params: {
 export async function settleDailySpend(params: {
   generationId: string;
   settledUsd?: number | null;
+  unbilled?: boolean;
   outcome: "completed" | "failed" | "cancelled";
 }): Promise<void> {
   const jobMarkerKey = redisKey("spend", "job", params.generationId);
 
   try {
     const redis = getRedis();
-    const reservedRaw = await redis.get<string>(jobMarkerKey);
-    if (reservedRaw === null) return;
+    const markerRaw = (await redis.eval(
+      CLAIM_MARKER_LUA,
+      [jobMarkerKey],
+      []
+    )) as string | null;
+    if (markerRaw === null || markerRaw === undefined) return;
 
-    const reservedMicroUsd = Number(reservedRaw) || 0;
-    const dateKey = getUtcDateKey();
-    const reservedKey = redisKey("spend", dateKey, "reserved_microusd");
-    const settledKey = redisKey("spend", dateKey, "settled_microusd");
+    const parts = String(markerRaw).split("|");
+    const originalDateKey = parts.length === 2 ? parts[0] : getUtcDateKey();
+    const reservedMicroUsd =
+      Number(parts.length === 2 ? parts[1] : parts[0]) || 0;
 
-    await redis.del(jobMarkerKey);
+    const reservedKey = redisKey(
+      "spend",
+      originalDateKey,
+      "reserved_microusd"
+    );
+    const settledKey = redisKey("spend", originalDateKey, "settled_microusd");
+    const pendingKey = redisKey("spend", originalDateKey, "pending_microusd");
 
     if (reservedMicroUsd > 0) {
       const nextReserved = await redis.decrby(reservedKey, reservedMicroUsd);
       if (nextReserved < 0) {
-        await redis.set(reservedKey, 0, { ex: 60 * 60 * 48 });
+        await redis.set(reservedKey, 0, { ex: SPEND_TTL_SECONDS });
       }
     }
 
-    const settledMicroUsd =
-      typeof params.settledUsd === "number" && params.settledUsd > 0
-        ? usdToMicroUsd(params.settledUsd)
-        : 0;
+    if (params.unbilled) {
+      return;
+    }
 
-    if (settledMicroUsd > 0) {
+    // Distinguish verified zero/positive cost from unknown/missing cost
+    if (typeof params.settledUsd === "number" && Number.isFinite(params.settledUsd)) {
+      const settledMicroUsd = usdToMicroUsd(params.settledUsd);
+      if (settledMicroUsd > 0) {
+        await Promise.all([
+          redis.incrby(settledKey, settledMicroUsd),
+          redis.expire(settledKey, SPEND_TTL_SECONDS),
+        ]);
+      }
+      return;
+    }
+
+    // Missing or unknown cost on a live run: keep reservation pending against allowance
+    if (reservedMicroUsd > 0) {
       await Promise.all([
-        redis.incrby(settledKey, settledMicroUsd),
-        redis.expire(settledKey, 60 * 60 * 48),
+        redis.incrby(pendingKey, reservedMicroUsd),
+        redis.expire(pendingKey, SPEND_TTL_SECONDS),
       ]);
     }
   } catch {
-    // Non-fatal on settlement cleanup; logged via telemetry if needed
+    // Non-fatal on settlement cleanup
   }
 }
 
@@ -222,36 +274,46 @@ export interface DailySpendSnapshot {
   dailyBudgetUsd: number;
   reservedUsd: number;
   settledUsd: number;
+  pendingUsd: number;
   remainingUsd: number;
   isGlobalPaused: boolean;
 }
 
-export async function getDailySpendSnapshot(): Promise<DailySpendSnapshot> {
-  const dateUtc = getUtcDateKey();
+export async function getDailySpendSnapshot(
+  date = new Date()
+): Promise<DailySpendSnapshot> {
+  const dateUtc = getUtcDateKey(date);
   const rawBudget = Number(process.env.AI_DAILY_BUDGET_USD?.trim() ?? "0");
   const dailyBudgetUsd =
     Number.isFinite(rawBudget) && rawBudget > 0 ? rawBudget : 0;
 
   let reservedMicroUsd = 0;
   let settledMicroUsd = 0;
+  let pendingMicroUsd = 0;
   try {
     const redis = getRedis();
-    const [r, s] = await Promise.all([
+    const [r, s, p] = await Promise.all([
       redis.get<number>(redisKey("spend", dateUtc, "reserved_microusd")),
       redis.get<number>(redisKey("spend", dateUtc, "settled_microusd")),
+      redis.get<number>(redisKey("spend", dateUtc, "pending_microusd")),
     ]);
     reservedMicroUsd = Math.max(0, Number(r ?? 0));
     settledMicroUsd = Math.max(0, Number(s ?? 0));
+    pendingMicroUsd = Math.max(0, Number(p ?? 0));
   } catch {
     // Fallback to 0 when Redis is unavailable
   }
 
   const reservedUsd = microUsdToUsd(reservedMicroUsd);
   const settledUsd = microUsdToUsd(settledMicroUsd);
+  const pendingUsd = microUsdToUsd(pendingMicroUsd);
   const remainingUsd = Math.max(
     0,
     microUsdToUsd(
-      usdToMicroUsd(dailyBudgetUsd) - reservedMicroUsd - settledMicroUsd
+      usdToMicroUsd(dailyBudgetUsd) -
+        reservedMicroUsd -
+        settledMicroUsd -
+        pendingMicroUsd
     )
   );
 
@@ -261,6 +323,7 @@ export async function getDailySpendSnapshot(): Promise<DailySpendSnapshot> {
     dailyBudgetUsd,
     reservedUsd,
     settledUsd,
+    pendingUsd,
     remainingUsd,
     isGlobalPaused: await isGlobalGenerationPaused(),
   };

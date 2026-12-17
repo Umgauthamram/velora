@@ -142,10 +142,14 @@ export function StudioWorkspace({
     useState<GenerationSnapshot | null>(null);
   const [savingAssetId, setSavingAssetId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [streamDisconnectedId, setStreamDisconnectedId] = useState<
+    string | null
+  >(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const threadContainerRef = useRef<HTMLDivElement | null>(null);
   const activeStreamRef = useRef<EventSource | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const canSend = draft.trim().length > 0 && !sending;
@@ -165,6 +169,9 @@ export function StudioWorkspace({
 
     return () => {
       activeStreamRef.current?.close();
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -238,8 +245,14 @@ export function StudioWorkspace({
     );
   }
 
-  function subscribeToGeneration(generationId: string) {
+  function subscribeToGeneration(generationId: string, retryCount = 0) {
     activeStreamRef.current?.close();
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    setStreamDisconnectedId(null);
+
     const es = new EventSource(`/api/generations/${generationId}/stream`);
     activeStreamRef.current = es;
 
@@ -248,6 +261,7 @@ export function StudioWorkspace({
         (event as MessageEvent<string>).data
       ) as GenerationSnapshot;
       replaceGenerationSnapshot(snapshot);
+      setStreamDisconnectedId(null);
 
       if (
         snapshot.status === "completed" ||
@@ -267,6 +281,14 @@ export function StudioWorkspace({
       es.close();
       if (activeStreamRef.current === es) {
         activeStreamRef.current = null;
+      }
+      if (retryCount < 3) {
+        const delayMs = 1500 * (retryCount + 1);
+        reconnectTimerRef.current = setTimeout(() => {
+          subscribeToGeneration(generationId, retryCount + 1);
+        }, delayMs);
+      } else {
+        setStreamDisconnectedId(generationId);
       }
     });
   }
@@ -291,7 +313,11 @@ export function StudioWorkspace({
       return;
     }
     replaceGenerationSnapshot(data.snapshot);
-    if (decision === "approve") {
+    if (
+      data.snapshot.status === "preparing" ||
+      data.snapshot.status === "queued" ||
+      data.snapshot.status === "generating"
+    ) {
       subscribeToGeneration(generationId);
     }
   }
@@ -839,7 +865,10 @@ export function StudioWorkspace({
                       videoEnabled={budget.videoEnabled}
                       videoDisabledReason={budget.videoDisabledReason}
                       onRespond={handleRespondToQuestion}
-                      onReconnect={subscribeToGeneration}
+                      streamDisconnected={
+                        streamDisconnectedId === msg.generation.id
+                      }
+                      onReconnect={(id) => subscribeToGeneration(id, 0)}
                       onEdit={(snap) => {
                         if (!snap.asset) return;
                         setEditingSource({

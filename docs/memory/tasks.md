@@ -1,15 +1,15 @@
 # Project Tasks & Milestones
 
 ## Active Tasks
-- [x] Phase 01–30: Initial full-stack build, auth, Redis sessions, Studio, tickets, SSE, uploads, projects, settings, skills, admin, rate limiting, initial tests & docs
-- [x] Phase 31: Official fal Agent SDK integration (`@fal-ai/client@1.11.0-alpha.4`, `lib/fal/agent.ts`, runner, stream, respond, `tests/agent-sdk.test.ts`)
-- [x] Phase 32: Live generation, provider access & cost verification (`lib/fal/provider.ts`, `scripts/verify-phase32.ts`, documented `AGENT` preset & `$0` budget blockers)
-- [x] Phase 33: Real image editing, artifact reuse, & durable Upstash Blob storage (`lib/storage/durable.ts`, `/api/assets/[id]` media URL separation, 4 MB upload limit + dimension check, `ImageCompareModal` hardening)
-- [x] Phase 34: Credit accounting, daily spending enforcement, rate limiting, & admin/provider controls (`lib/generations/budget.ts`, `lib/ratelimit/limiter.ts`, `/api/admin/provider`, `tests/budget.test.ts`)
-- [x] Phase 35: Complete video generation & 6 creative skills wiring (`StudioWorkspace.tsx` Animate fix, `lib/skills/presets.ts`, `applySkillGuidance` in `runner.ts`)
-- [x] Phase 36: Full testing, account deletion, security check, & build verification (`DELETE /api/settings`, `tests/admin.test.ts`, expanded Vitest suite, `pnpm lint/typecheck/test/build`)
-- [x] Phase 37: Final documentation, write-up, `.env.example`, & handoff (`README.md`, `docs/one-page-writeup.md`)
+- [x] Phase 01–37: Full-stack Velora build, official fal Agent SDK (`1.11.0-alpha.4`), editing/storage hardening, spend cap, video/skills, account deletion, docs
+- [x] Phase 38: Read-only Agent SDK access probe separated (`scripts/verify-phase32.ts`); live media run Blocked on `AGENT` preset + `$0.00` budget
+- [x] Phase 39: Atomic Redis Lua spend reservation & settlement, UTC midnight windowing, pending unknown-cost tracking, global `MAX_CONCURRENT_GENERATIONS`, text-only/mismatch/demo ticket rules
+- [x] Phase 40: Server-scoped `velora:${gen.id}` idempotency, strict reference resolution before paid call, monotonic status sync, assistant message deduplication, bounded SSE reconnect (`StudioWorkspace.tsx`)
+- [x] Phase 41: Verified 6 creative skills + disabled video gate when unfunded
+- [x] Phase 42: `pnpm lint`, `pnpm typecheck`, `pnpm test` (31/31), `pnpm build`, live Neon `verify-tickets.ts` & `verify-ownership.ts`
+- [x] Phase 43: Veeshree handoff & evidence packet ready
 
 ## Release Handoff
-- [ ] Push to GitHub / Vercel and verify live OAuth + email login on `https://veloradotai.vercel.app`
+- [ ] Update `FAL_KEY` (`AGENT` preset) & `AI_DAILY_BUDGET_USD > 0`, push `main` to Vercel, and run live Studio image + edit proof
+- [ ] Complete Google OAuth + Gmail OTP browser smoke test on `https://veloradotai.vercel.app`
 - [ ] Record walkthrough & send submission to `careers@email.gostudio.ai`

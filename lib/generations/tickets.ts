@@ -36,10 +36,16 @@ export type ReserveTicketResult =
       code:
         | "VIDEO_BUDGET_MISSING"
         | "ACTIVE_JOB_EXISTS"
+        | "GLOBAL_CONCURRENCY_LIMIT"
         | "INSUFFICIENT_TICKETS"
         | "ACCOUNT_RESTRICTED";
       message: string;
     };
+
+function getMaxConcurrentGenerations(): number {
+  const parsed = Number(process.env.MAX_CONCURRENT_GENERATIONS?.trim() ?? "1");
+  return Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1;
+}
 
 export async function reserveGenerationTicket(params: {
   ownerId: string;
@@ -49,6 +55,7 @@ export async function reserveGenerationTicket(params: {
   mediaType: "image" | "video";
   model: string;
   prompt: string;
+  isDemo?: boolean;
 }): Promise<ReserveTicketResult> {
   const db = getDb();
 
@@ -68,8 +75,8 @@ export async function reserveGenerationTicket(params: {
     return { ok: true, generation: existingBySubmission, deduplicated: true };
   }
 
-  // 2. Budget check for video
-  if (params.mediaType === "video") {
+  // 2. Budget check for live video
+  if (params.mediaType === "video" && !params.isDemo) {
     const budget = getBudgetStatus();
     if (!budget.videoEnabled) {
       return {
@@ -82,9 +89,25 @@ export async function reserveGenerationTicket(params: {
     }
   }
 
-  // 3. Atomic ticket reservation in users table (also checks no active job)
-  const reservedUser =
-    params.mediaType === "image"
+  // 3. Atomic ticket reservation in users table (checks no active user job + global concurrency)
+  const maxConcurrent = getMaxConcurrentGenerations();
+  const reservedUser = params.isDemo
+    ? await db
+        .update(users)
+        .set({ updatedAt: new Date() })
+        .where(
+          and(
+            eq(users.id, params.ownerId),
+            eq(users.status, "active"),
+            sql`NOT EXISTS (
+              SELECT 1 FROM generations g
+              WHERE g.owner_id = ${params.ownerId}
+                AND g.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
+            )`
+          )
+        )
+        .returning({ id: users.id })
+    : params.mediaType === "image"
       ? await db
           .update(users)
           .set({
@@ -100,7 +123,11 @@ export async function reserveGenerationTicket(params: {
                 SELECT 1 FROM generations g
                 WHERE g.owner_id = ${params.ownerId}
                   AND g.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
-              )`
+              )`,
+              sql`(
+                SELECT count(*)::int FROM generations g2
+                WHERE g2.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
+              ) < ${maxConcurrent}`
             )
           )
           .returning({ id: users.id })
@@ -119,7 +146,11 @@ export async function reserveGenerationTicket(params: {
                 SELECT 1 FROM generations g
                 WHERE g.owner_id = ${params.ownerId}
                   AND g.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
-              )`
+              )`,
+              sql`(
+                SELECT count(*)::int FROM generations g2
+                WHERE g2.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
+              ) < ${maxConcurrent}`
             )
           )
           .returning({ id: users.id });
@@ -166,6 +197,26 @@ export async function reserveGenerationTicket(params: {
         ok: false,
         code: "ACTIVE_JOB_EXISTS",
         message: "This request is already running.",
+      };
+    }
+
+    const [globalCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(generations)
+      .where(
+        inArray(generations.status, [
+          "preparing",
+          "queued",
+          "generating",
+          "awaiting_input",
+        ])
+      );
+
+    if ((globalCount?.count ?? 0) >= maxConcurrent) {
+      return {
+        ok: false,
+        code: "GLOBAL_CONCURRENCY_LIMIT",
+        message: "The studio is currently at capacity. Please try again in a moment.",
       };
     }
 
@@ -240,6 +291,26 @@ export async function reserveGenerationTicket(params: {
       };
     }
 
+    const [globalCount] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(generations)
+      .where(
+        inArray(generations.status, [
+          "preparing",
+          "queued",
+          "generating",
+          "awaiting_input",
+        ])
+      );
+
+    if ((globalCount?.count ?? 0) >= maxConcurrent) {
+      return {
+        ok: false,
+        code: "GLOBAL_CONCURRENCY_LIMIT",
+        message: "The studio is currently at capacity. Please try again in a moment.",
+      };
+    }
+
     throw err;
   }
 }
@@ -249,6 +320,7 @@ export async function finalizeGenerationTicket(params: {
   ownerId: string;
   outcome: "completed" | "failed" | "cancelled";
   isSimulated?: boolean;
+  consumeTicket?: boolean;
   errorCode?: string;
   errorMessage?: string;
 }) {
@@ -299,7 +371,12 @@ export async function finalizeGenerationTicket(params: {
 
   if (!updatedGen) return gen;
 
-  if (params.outcome === "completed" && !params.isSimulated) {
+  const shouldConsume =
+    params.outcome === "completed" &&
+    !params.isSimulated &&
+    params.consumeTicket !== false;
+
+  if (shouldConsume) {
     if (gen.mediaType === "image") {
       const [u] = await db
         .update(users)
@@ -354,7 +431,11 @@ export async function finalizeGenerationTicket(params: {
       }
     }
   } else {
-    // Failed or cancelled: release reservation without consuming ticket.
+    if (params.isSimulated) {
+      return updatedGen;
+    }
+
+    // Failed, cancelled, or text-only: release reservation without consuming ticket.
     if (gen.mediaType === "image") {
       await db
         .update(users)

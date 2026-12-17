@@ -26,6 +26,41 @@ vi.mock("../lib/redis/client.ts", () => ({
       return next;
     },
     expire: async () => 1,
+    // Simulates atomic single-threaded Redis Lua eval execution
+    eval: async (
+      _script: string,
+      keys: string[],
+      args: Array<string | number>
+    ) => {
+      if (keys.length === 1) {
+        const val = (redisStore.get(keys[0]) as string | undefined) ?? null;
+        if (val !== null) redisStore.delete(keys[0]);
+        return val;
+      }
+
+      const [reservedKey, settledKey, pendingKey, markerKey] = keys;
+      const [dateKey, estimatedRaw, dailyBudgetRaw] = args;
+      const estimated = Number(estimatedRaw);
+      const dailyBudget = Number(dailyBudgetRaw);
+
+      const existing = redisStore.get(markerKey) as string | undefined;
+      if (existing) {
+        const amt = Number(existing.split("|")[1] ?? estimated);
+        return [1, amt];
+      }
+
+      const reserved = Number(redisStore.get(reservedKey) ?? 0);
+      const settled = Number(redisStore.get(settledKey) ?? 0);
+      const pending = Number(redisStore.get(pendingKey) ?? 0);
+
+      if (reserved + settled + pending + estimated > dailyBudget) {
+        return [0, reserved + settled + pending];
+      }
+
+      redisStore.set(reservedKey, reserved + estimated);
+      redisStore.set(markerKey, `${dateKey}|${estimated}`);
+      return [1, estimated];
+    },
   }),
 }));
 
@@ -90,57 +125,108 @@ describe("precise monetary budget helpers & daily spend enforcement", () => {
     }
   });
 
-  it("enforces daily spending cap and settles actual cost idempotently", async () => {
+  it("allows only one winner when two users race for the final budget slot", async () => {
+    process.env.AI_DAILY_BUDGET_USD = "0.10";
+    process.env.FAL_KEY = "test-fal-key";
+    process.env.AI_GLOBAL_PAUSE = "false";
+
+    const [a, b] = await Promise.all([
+      reserveDailySpend({ generationId: "race-user-a", mediaType: "image" }),
+      reserveDailySpend({ generationId: "race-user-b", mediaType: "image" }),
+    ]);
+
+    const successes = [a, b].filter((r) => r.ok);
+    const rejections = [a, b].filter((r) => !r.ok);
+    expect(successes).toHaveLength(1);
+    expect(rejections).toHaveLength(1);
+    if (!rejections[0].ok) {
+      expect(rejections[0].status).toBe(429);
+    }
+  });
+
+  it("settles jobs crossing UTC midnight against their original UTC budget window", async () => {
+    process.env.AI_DAILY_BUDGET_USD = "0.20";
+    process.env.FAL_KEY = "test-fal-key";
+    process.env.AI_GLOBAL_PAUSE = "false";
+
+    const dec18 = new Date("2026-12-18T23:59:55.000Z");
+    const dec19 = new Date("2026-12-19T00:00:10.000Z");
+
+    const r = await reserveDailySpend({
+      generationId: "gen-midnight",
+      mediaType: "image",
+      now: dec18,
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.dateUtc).toBe("2026-12-18");
+    }
+
+    await settleDailySpend({
+      generationId: "gen-midnight",
+      settledUsd: 0.05,
+      outcome: "completed",
+    });
+
+    const snapDec18 = await getDailySpendSnapshot(dec18);
+    const snapDec19 = await getDailySpendSnapshot(dec19);
+    expect(snapDec18.reservedUsd).toBe(0);
+    expect(snapDec18.settledUsd).toBe(0.05);
+    expect(snapDec19.reservedUsd).toBe(0);
+    expect(snapDec19.settledUsd).toBe(0);
+  });
+
+  it("keeps missing/unknown cost pending and handles repeated settlement idempotently", async () => {
     process.env.AI_DAILY_BUDGET_USD = "0.15";
     process.env.FAL_KEY = "test-fal-key";
     process.env.AI_GLOBAL_PAUSE = "false";
 
-    // First image (default cap $0.10) succeeds
-    const first = await reserveDailySpend({
-      generationId: "gen-1",
+    await reserveDailySpend({
+      generationId: "gen-unknown-cost",
       mediaType: "image",
     });
-    expect(first).toEqual({
-      ok: true,
-      mode: "live",
-      reservedMicroUsd: 100_000,
-    });
 
-    // Duplicate call for same generationId is idempotent
-    const dup = await reserveDailySpend({
-      generationId: "gen-1",
+    // Concurrent repeated settlements with null cost
+    await Promise.all([
+      settleDailySpend({
+        generationId: "gen-unknown-cost",
+        settledUsd: null,
+        outcome: "cancelled",
+      }),
+      settleDailySpend({
+        generationId: "gen-unknown-cost",
+        settledUsd: null,
+        outcome: "cancelled",
+      }),
+    ]);
+
+    const snap = await getDailySpendSnapshot();
+    expect(snap.reservedUsd).toBe(0);
+    expect(snap.pendingUsd).toBe(0.1);
+    expect(snap.remainingUsd).toBe(0.05);
+  });
+
+  it("distinguishes verified zero cost from unknown cost", async () => {
+    process.env.AI_DAILY_BUDGET_USD = "0.15";
+    process.env.FAL_KEY = "test-fal-key";
+    process.env.AI_GLOBAL_PAUSE = "false";
+
+    await reserveDailySpend({
+      generationId: "gen-free-verified",
       mediaType: "image",
     });
-    expect(dup).toEqual(first);
 
-    // Second image would reach $0.20 > $0.15 daily budget -> blocked (429)
-    const second = await reserveDailySpend({
-      generationId: "gen-2",
-      mediaType: "image",
-    });
-    expect(second.ok).toBe(false);
-    if (!second.ok) {
-      expect(second.status).toBe(429);
-    }
-
-    // Settle gen-1 at actual cost $0.04
     await settleDailySpend({
-      generationId: "gen-1",
-      settledUsd: 0.04,
-      outcome: "completed",
+      generationId: "gen-free-verified",
+      settledUsd: 0,
+      outcome: "cancelled",
     });
 
     const snap = await getDailySpendSnapshot();
     expect(snap.reservedUsd).toBe(0);
-    expect(snap.settledUsd).toBe(0.04);
-    expect(snap.remainingUsd).toBe(0.11);
-
-    // Now second image ($0.10) fits within $0.11 remaining
-    const retrySecond = await reserveDailySpend({
-      generationId: "gen-2",
-      mediaType: "image",
-    });
-    expect(retrySecond.ok).toBe(true);
+    expect(snap.pendingUsd).toBe(0);
+    expect(snap.settledUsd).toBe(0);
+    expect(snap.remainingUsd).toBe(0.15);
   });
 
   it("uses explicit demo mode when budget is 0 and demo simulation is allowed", async () => {
@@ -154,6 +240,7 @@ describe("precise monetary budget helpers & daily spend enforcement", () => {
       ok: true,
       mode: "demo",
       reservedMicroUsd: 0,
+      dateUtc: getUtcDateKey(),
     });
   });
 });

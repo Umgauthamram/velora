@@ -55,20 +55,22 @@ async function main() {
     return;
   }
 
-  // Test non-billable conversation create/delete to verify Agent conversation permissions
-  try {
-    const agent = createServerAgentClient();
-    const conv = await agent.conversations.create({
-      title: "Velora Phase 32 Probe",
-    });
-    console.log("Agent Conversation Create: OK (id=" + conv.id + ")");
-    await agent.conversations.delete(conv.id);
-    console.log("Agent Conversation Delete: OK");
-  } catch (err) {
-    console.log(
-      "Agent Conversation Create/Delete Error:",
-      err instanceof Error ? err.message : String(err)
-    );
+  // Optional write probe only when --write-probe is explicitly passed
+  if (process.argv.includes("--write-probe")) {
+    try {
+      const agent = createServerAgentClient();
+      const conv = await agent.conversations.create({
+        title: "Velora Phase 32 Probe",
+      });
+      console.log("Agent Conversation Create: OK (id=" + conv.id + ")");
+      await agent.conversations.delete(conv.id);
+      console.log("Agent Conversation Delete: OK");
+    } catch (err) {
+      console.log(
+        "Agent Conversation Create/Delete Error:",
+        err instanceof Error ? err.message : String(err)
+      );
+    }
   }
 
   // Check primary candidate models in each category

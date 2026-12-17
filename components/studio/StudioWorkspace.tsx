@@ -6,7 +6,6 @@ import {
   Menu,
   MessageSquare,
   PanelLeftClose,
-  PanelLeftOpen,
   Paperclip,
   Plus,
   Send,
@@ -432,27 +431,41 @@ export function StudioWorkspace({
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)]">
-      <div className="h-[60px] px-3.5 flex items-center justify-between border-b border-[var(--border-subtle)]">
-        <Link
-          href="/"
-          className="flex items-center gap-2.5 text-[var(--text-primary)] font-medium tracking-tight overflow-hidden"
-        >
-          <VeloraLogo size={24} />
-          {!sidebarCollapsed ? <span>Velora</span> : null}
-        </Link>
+      <div
+        className={`h-[60px] px-3.5 flex items-center border-b border-[var(--border-subtle)] ${
+          sidebarCollapsed ? "justify-center" : "justify-between"
+        }`}
+      >
+        {sidebarCollapsed ? (
+          <button
+            type="button"
+            aria-label="Expand sidebar"
+            title="Expand sidebar"
+            onClick={() => setSidebarCollapsed(false)}
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg hover:bg-[var(--bg-card)] transition-colors cursor-pointer"
+          >
+            <VeloraLogo size={24} />
+          </button>
+        ) : (
+          <>
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 text-[var(--text-primary)] font-medium tracking-tight overflow-hidden"
+            >
+              <VeloraLogo size={24} />
+              <span>Velora</span>
+            </Link>
 
-        <button
-          type="button"
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          onClick={() => setSidebarCollapsed((v) => !v)}
-          className="hidden md:inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors cursor-pointer"
-        >
-          {sidebarCollapsed ? (
-            <PanelLeftOpen size={18} aria-hidden="true" />
-          ) : (
-            <PanelLeftClose size={18} aria-hidden="true" />
-          )}
-        </button>
+            <button
+              type="button"
+              aria-label="Collapse sidebar"
+              onClick={() => setSidebarCollapsed(true)}
+              className="hidden md:inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] transition-colors cursor-pointer"
+            >
+              <PanelLeftClose size={18} aria-hidden="true" />
+            </button>
+          </>
+        )}
 
         <button
           type="button"

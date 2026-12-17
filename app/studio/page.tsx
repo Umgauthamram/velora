@@ -3,10 +3,11 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { StudioWorkspace } from "../../components/studio/StudioWorkspace.tsx";
 import { requireActiveSession } from "../../lib/auth/session.ts";
+import { loadOwnedConversationThread } from "../../lib/conversations/history.ts";
 import { listOwnedConversations } from "../../lib/db/ownership.ts";
 import { getBudgetStatus } from "../../lib/generations/tickets.ts";
 
-async function StudioGate() {
+async function StudioGate({ chatId }: { chatId?: string }) {
   const session = await requireActiveSession();
 
   if (!session.ok) {
@@ -63,6 +64,9 @@ async function StudioGate() {
 
   const recent = await listOwnedConversations(session.user.id, 15);
   const budget = getBudgetStatus();
+  const initialConversation = chatId
+    ? await loadOwnedConversationThread(session.user.id, chatId)
+    : null;
 
   return (
     <StudioWorkspace
@@ -84,6 +88,7 @@ async function StudioGate() {
         videoEnabled: budget.videoEnabled,
         videoDisabledReason: budget.videoDisabledReason,
       }}
+      initialConversation={initialConversation}
       recentConversations={recent.map((c) => ({
         id: c.id,
         title: c.title,
@@ -93,7 +98,20 @@ async function StudioGate() {
   );
 }
 
-export default function StudioPage() {
+async function StudioParamsLoader({
+  searchParams,
+}: {
+  searchParams: Promise<{ chat?: string }>;
+}) {
+  const params = await searchParams;
+  return <StudioGate chatId={params.chat} />;
+}
+
+export default function StudioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ chat?: string }>;
+}) {
   return (
     <Suspense
       fallback={
@@ -102,7 +120,7 @@ export default function StudioPage() {
         </div>
       }
     >
-      <StudioGate />
+      <StudioParamsLoader searchParams={searchParams} />
     </Suspense>
   );
 }

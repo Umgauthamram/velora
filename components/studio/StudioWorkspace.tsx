@@ -18,8 +18,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import type { LoadedConversationThread } from "../../lib/conversations/history.ts";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
@@ -91,20 +92,34 @@ const SKILLS = [
 export function StudioWorkspace({
   user,
   budget,
+  initialConversation,
   recentConversations,
 }: {
   user: StudioUserSummary;
   budget: { videoEnabled: boolean; videoDisabledReason: string | null };
+  initialConversation: LoadedConversationThread | null;
   recentConversations: StudioConversationSummary[];
 }) {
   const router = useRouter();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [chatTitle, setChatTitle] = useState("Untitled Studio");
+  const [chatTitle, setChatTitle] = useState(
+    initialConversation?.title ?? "Untitled Studio"
+  );
   const [activeConversationId, setActiveConversationId] = useState<
     string | undefined
-  >(undefined);
-  const [messages, setMessages] = useState<ThreadMessage[]>([]);
+  >(initialConversation?.id);
+  const [messages, setMessages] = useState<ThreadMessage[]>(
+    initialConversation
+      ? initialConversation.items.map((item) => ({
+          id: item.id,
+          role: item.role,
+          content: item.content,
+          skill: "Product Photo",
+          generation: item.generation,
+        }))
+      : []
+  );
   const [draft, setDraft] = useState("");
   const [selectedSkill, setSelectedSkill] = useState<string>(SKILLS[0]);
   const [attachment, setAttachment] = useState<{
@@ -122,6 +137,25 @@ export function StudioWorkspace({
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const canSend = draft.trim().length > 0 && !sending;
 
+  useEffect(() => {
+    const activeGen = initialConversation?.items.find(
+      (item) =>
+        item.generation &&
+        (item.generation.status === "preparing" ||
+          item.generation.status === "queued" ||
+          item.generation.status === "generating")
+    )?.generation;
+
+    if (activeGen) {
+      subscribeToGeneration(activeGen.id);
+    }
+
+    return () => {
+      activeStreamRef.current?.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function handleSelectStarter(starter: (typeof STARTERS)[number]) {
     setDraft(starter.prompt);
     setSelectedSkill(starter.skill);
@@ -137,7 +171,50 @@ export function StudioWorkspace({
     setDraft("");
     setAttachment(null);
     setMobileMenuOpen(false);
+    router.replace("/studio");
     textareaRef.current?.focus();
+  }
+
+  async function handleLoadConversation(conversationId: string) {
+    setMobileMenuOpen(false);
+    try {
+      const res = await fetch(`/api/conversations/${conversationId}`);
+      const data = (await res.json()) as {
+        ok: boolean;
+        thread?: LoadedConversationThread;
+        message?: string;
+      };
+      if (!res.ok || !data.ok || !data.thread) {
+        toast.error(data.message ?? "Could not load conversation.");
+        return;
+      }
+      activeStreamRef.current?.close();
+      activeStreamRef.current = null;
+      setActiveConversationId(data.thread.id);
+      setChatTitle(data.thread.title);
+      const loaded: ThreadMessage[] = data.thread.items.map((item) => ({
+        id: item.id,
+        role: item.role,
+        content: item.content,
+        skill: "Product Photo",
+        generation: item.generation,
+      }));
+      setMessages(loaded);
+      router.replace(`/studio?chat=${data.thread.id}`);
+
+      const activeGen = loaded.find(
+        (m) =>
+          m.generation &&
+          (m.generation.status === "preparing" ||
+            m.generation.status === "queued" ||
+            m.generation.status === "generating")
+      )?.generation;
+      if (activeGen) {
+        subscribeToGeneration(activeGen.id);
+      }
+    } catch {
+      toast.error("Could not load conversation.");
+    }
   }
 
   function replaceGenerationSnapshot(snapshot: GenerationSnapshot) {
@@ -293,6 +370,7 @@ export function StudioWorkspace({
 
       if (data.conversationId) {
         setActiveConversationId(data.conversationId);
+        router.replace(`/studio?chat=${data.conversationId}`);
       }
 
       const userMessage: ThreadMessage = {
@@ -441,10 +519,7 @@ export function StudioWorkspace({
                 <li key={conv.id}>
                   <button
                     type="button"
-                    onClick={() => {
-                      setChatTitle(conv.title);
-                      setMobileMenuOpen(false);
-                    }}
+                    onClick={() => void handleLoadConversation(conv.id)}
                     className="w-full h-9 px-2 rounded-lg text-left text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] flex items-center gap-2 truncate cursor-pointer"
                   >
                     <MessageSquare

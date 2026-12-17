@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { VeloraLogo } from "./VeloraLogo.tsx";
 
@@ -5,7 +6,14 @@ function HeaderSkeleton({ title }: { title: string }) {
   return (
     <header className="h-[60px] border-b border-[var(--border-subtle)] px-6 flex items-center justify-between gap-4">
       <div className="flex items-center gap-3 font-medium">
-        <Link href="/studio" aria-label="Back to Studio">
+        <Link
+          href="/studio"
+          aria-label="Back to Studio"
+          className="h-8 w-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] inline-flex items-center justify-center text-[var(--text-secondary)]"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+        </Link>
+        <Link href="/studio" aria-label="Velora Studio">
           <VeloraLogo size={24} />
         </Link>
         <span>{title}</span>

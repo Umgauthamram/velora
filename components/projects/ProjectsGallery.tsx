@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FolderPlus, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, FolderPlus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -159,6 +159,13 @@ export function ProjectsGallery({
             href="/studio"
             aria-label="Back to Studio"
             title="Back to Studio"
+            className="h-8 w-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-brand)] transition-colors"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </Link>
+          <Link
+            href="/studio"
+            aria-label="Velora Studio"
             className="inline-flex items-center hover:opacity-85 transition-opacity"
           >
             <VeloraLogo size={24} />

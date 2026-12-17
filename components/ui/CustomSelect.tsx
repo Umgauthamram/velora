@@ -61,7 +61,7 @@ export function CustomSelect<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="h-9 w-full min-w-[140px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-3 text-xs font-medium text-[var(--text-primary)] inline-flex items-center justify-between gap-2 hover:border-[var(--accent-brand)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring-focus)] transition-colors cursor-pointer"
+        className="h-9 w-full min-w-[140px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-3 text-xs font-medium text-[var(--text-primary)] inline-flex items-center justify-between gap-2 hover:bg-[var(--bg-card)] focus-visible:outline-none transition-colors cursor-pointer"
       >
         <span className="truncate">{selected?.label}</span>
         <ChevronDown

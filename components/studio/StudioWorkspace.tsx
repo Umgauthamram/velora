@@ -610,7 +610,7 @@ export function StudioWorkspace({
   );
 
   const composerBox = (
-    <div className="w-full max-w-[800px] mx-auto rounded-[20px] border border-[var(--border-subtle)] focus-within:border-[var(--accent-brand)] transition-colors bg-[var(--bg-card)] p-3 sm:p-4 space-y-3">
+    <div className="w-full max-w-[800px] mx-auto rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 sm:p-4 space-y-3">
       {editingSource ? (
         <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--accent-brand)]/50 bg-[var(--bg-sidebar)] px-2.5 py-1.5 text-xs">
           {/* eslint-disable-next-line @next/next/no-img-element */}

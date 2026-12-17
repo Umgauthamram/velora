@@ -1,4 +1,4 @@
-import { fal } from "@fal-ai/client";
+import { createFalClient, fal, type FalClient } from "@fal-ai/client";
 import crypto from "node:crypto";
 
 export const DEFAULT_IMAGE_MODEL = "fal-ai/flux/dev";
@@ -20,7 +20,7 @@ export interface FalGenerationProofResult {
   image: FalGeneratedImage;
 }
 
-function getServerFalClient() {
+function assertServerFalKey(): string {
   if (typeof window !== "undefined") {
     throw new Error("fal client must only be used on the server.");
   }
@@ -32,6 +32,20 @@ function getServerFalClient() {
     );
   }
 
+  return apiKey;
+}
+
+export function createServerFalClient(): FalClient {
+  const apiKey = assertServerFalKey();
+  return createFalClient({ credentials: apiKey });
+}
+
+export function createServerAgentClient(): FalClient["agent"] {
+  return createServerFalClient().agent;
+}
+
+function getServerFalClient() {
+  const apiKey = assertServerFalKey();
   fal.config({ credentials: apiKey });
   return fal;
 }

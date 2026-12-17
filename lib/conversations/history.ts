@@ -2,6 +2,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db/index.ts";
 import { getOwnedConversation } from "../db/ownership.ts";
 import { assets, generations, messages } from "../db/schema.ts";
+import type { PendingQuestionPayload } from "../fal/agent.ts";
 import type { GenerationSnapshot } from "../generations/runner.ts";
 
 export interface LoadedThreadItem {
@@ -80,7 +81,7 @@ export async function loadOwnedConversationThread(
         errorMessage: g.errorMessage,
         pendingQuestion:
           g.status === "awaiting_input" && m.pendingQuestion
-            ? (m.pendingQuestion as { prompt: string; choices?: string[] })
+            ? (m.pendingQuestion as PendingQuestionPayload)
             : null,
         asset: assetRow
           ? {

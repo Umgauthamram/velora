@@ -1,9 +1,14 @@
 # Project Tasks & Milestones
 
 ## Active Tasks
-- [x] Phase 01–27: Foundation, auth, Redis sessions, visual language, Landing, Studio, tickets, SSE, uploads, refresh recovery, edit & compare, projects, settings, skills, video gate, admin & ledger, rate limiting, error pages
-- [x] Phase 28: Vitest unit tests (`tests/core.test.ts`, 7/7 passing) & Neon concurrency/isolation checks
-- [x] Phase 29–30: Final `README.md`, `docs/one-page-writeup.md`, and release build verification
+- [x] Phase 01–30: Initial full-stack build, auth, Redis sessions, Studio, tickets, SSE, uploads, projects, settings, skills, admin, rate limiting, initial tests & docs
+- [x] Phase 31: Official fal Agent SDK integration (`@fal-ai/client@1.11.0-alpha.4`, `lib/fal/agent.ts`, runner, stream, respond, `tests/agent-sdk.test.ts`)
+- [ ] Phase 32: Live generation & cost verification
+- [ ] Phase 33: Real image editing, artifact reuse, & durable Upstash Blob storage
+- [ ] Phase 34: Credit accounting, daily spending enforcement, rate limiting, & admin/provider controls
+- [ ] Phase 35: Video generation & creative skills wiring
+- [ ] Phase 36: Full testing, security check, & Vercel deployment
+- [ ] Phase 37: Final documentation, write-up, landing-page accuracy, & handoff
 
 ## Release Handoff
 - [ ] Push to GitHub / Vercel and verify live OAuth + email login on `https://veloradotai.vercel.app`

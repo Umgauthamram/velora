@@ -1,4 +1,4 @@
-import { fal } from "@fal-ai/client";
+import type { AgentResponseView } from "@fal-ai/client";
 import { and, eq } from "drizzle-orm";
 import crypto from "node:crypto";
 import { deriveConversationTitle } from "../conversations/title.ts";
@@ -9,6 +9,16 @@ import {
   getOwnedGeneration,
 } from "../db/ownership.ts";
 import { assets, conversations, generations, messages } from "../db/schema.ts";
+import {
+  answerAgentInput,
+  buildAgentAnswerFromUserResponse,
+  cancelAgentResponse,
+  createAgentConversation,
+  createAgentResponse,
+  mapAgentResponseToPlainSnapshot,
+  retrieveAgentResponse,
+  type PendingQuestionPayload,
+} from "../fal/agent.ts";
 import { DEFAULT_IMAGE_MODEL } from "../fal/client.ts";
 import {
   finalizeGenerationTicket,
@@ -34,10 +44,8 @@ export interface GenerationSnapshot {
   isSimulated: boolean;
   errorCode: string | null;
   errorMessage: string | null;
-  pendingQuestion: {
-    prompt: string;
-    choices?: string[];
-  } | null;
+  outputText?: string | null;
+  pendingQuestion: PendingQuestionPayload | null;
   asset: {
     id: string;
     mimeType: string;
@@ -79,7 +87,8 @@ function buildSimulatedPreviewDataUrl(
 }
 
 async function buildSnapshot(
-  gen: typeof generations.$inferSelect
+  gen: typeof generations.$inferSelect,
+  outputText?: string | null
 ): Promise<GenerationSnapshot> {
   const db = getDb();
   const [assetRow] = await db
@@ -117,9 +126,10 @@ async function buildSnapshot(
     isSimulated,
     errorCode: gen.errorCode,
     errorMessage: gen.errorMessage,
+    outputText: outputText ?? null,
     pendingQuestion:
       gen.status === "awaiting_input" && sourceMsg?.pendingQuestion
-        ? (sourceMsg.pendingQuestion as { prompt: string; choices?: string[] })
+        ? (sourceMsg.pendingQuestion as PendingQuestionPayload)
         : null,
     asset: assetRow
       ? {
@@ -152,6 +162,7 @@ export async function startGenerationJob(params: {
     mediaType === "video" ? "fal-ai/wan-i2v" : DEFAULT_IMAGE_MODEL;
 
   let verifiedSourceAssetId: string | null = null;
+  let sourceImageUrl: string | null = null;
   if (params.sourceAssetId) {
     const ownedSource = await getOwnedAsset(
       params.ownerId,
@@ -166,9 +177,13 @@ export async function startGenerationJob(params: {
       };
     }
     verifiedSourceAssetId = ownedSource.id;
+    sourceImageUrl = ownedSource.storageKey;
   }
 
   let conversationId = params.conversationId;
+  let remoteConversationId: string | null = null;
+  const conversationTitle = deriveConversationTitle(trimmedPrompt);
+
   if (conversationId) {
     const owned = await getOwnedConversation(params.ownerId, conversationId);
     if (!owned) {
@@ -179,12 +194,13 @@ export async function startGenerationJob(params: {
         message: "This conversation is unavailable.",
       };
     }
+    remoteConversationId = owned.remoteConversationId ?? null;
   } else {
     const [createdConv] = await db
       .insert(conversations)
       .values({
         ownerId: params.ownerId,
-        title: deriveConversationTitle(trimmedPrompt),
+        title: conversationTitle,
       })
       .returning();
     conversationId = createdConv.id;
@@ -237,27 +253,49 @@ export async function startGenerationJob(params: {
   }
 
   const gen = reservation.generation;
+  let initialSnapshot: GenerationSnapshot | null = null;
+
   if (!gen.providerResponseId) {
     const budget = getBudgetStatus();
     const falKey = process.env.FAL_KEY?.trim();
 
     if (budget.hasApprovedBudget && falKey) {
       try {
-        fal.config({ credentials: falKey });
-        const queued = await fal.queue.submit(model, {
-          input: {
-            prompt: trimmedPrompt,
-            num_images: 1,
-          },
+        if (!remoteConversationId) {
+          const remoteConv = await createAgentConversation(conversationTitle);
+          remoteConversationId = remoteConv.id;
+          await db
+            .update(conversations)
+            .set({
+              remoteConversationId,
+              updatedAt: new Date(),
+            })
+            .where(eq(conversations.id, conversationId));
+        }
+
+        const agentRes = await createAgentResponse({
+          prompt: trimmedPrompt,
+          conversationId: remoteConversationId,
+          idempotencyKey: params.clientSubmissionId,
+          skills: params.skill ? [params.skill] : undefined,
+          sourceImageUrl,
         });
-        await db
+
+        const [linkedGen] = await db
           .update(generations)
           .set({
-            providerResponseId: queued.request_id,
+            providerResponseId: agentRes.id,
             status: "queued",
             updatedAt: new Date(),
           })
-          .where(eq(generations.id, gen.id));
+          .where(eq(generations.id, gen.id))
+          .returning();
+
+        initialSnapshot = await syncGenerationFromAgentResponse(
+          linkedGen ?? gen,
+          params.ownerId,
+          agentRes
+        );
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Provider submission failed.";
@@ -288,7 +326,7 @@ export async function startGenerationJob(params: {
   }
 
   const updated = await getOwnedGeneration(params.ownerId, gen.id);
-  const snapshot = await buildSnapshot(updated ?? gen);
+  const snapshot = initialSnapshot ?? (await buildSnapshot(updated ?? gen));
 
   return {
     ok: true as const,
@@ -373,75 +411,110 @@ export async function pollAndAdvanceGeneration(
     return buildSnapshot(gen);
   }
 
-  // Live fal.queue polling when funded
+  // Live fal Agent SDK retrieval when funded
   const falKey = process.env.FAL_KEY?.trim();
   if (!falKey || !gen.providerResponseId) {
     return buildSnapshot(gen);
   }
 
-  fal.config({ credentials: falKey });
-  const queueStatus = await fal.queue.status(gen.model, {
-    requestId: gen.providerResponseId,
-    logs: false,
-  });
+  const agentResponse = await retrieveAgentResponse(gen.providerResponseId);
+  return syncGenerationFromAgentResponse(gen, ownerId, agentResponse);
+}
 
-  if (queueStatus.status === "IN_QUEUE") {
-    if (gen.status !== "queued") {
+export async function syncGenerationFromAgentResponse(
+  gen: typeof generations.$inferSelect,
+  ownerId: string,
+  agentResponse: AgentResponseView
+): Promise<GenerationSnapshot> {
+  const db = getDb();
+  const plain = mapAgentResponseToPlainSnapshot(agentResponse, gen.mediaType);
+
+  if (plain.mappedStatus === "queued" || plain.mappedStatus === "generating") {
+    if (gen.status !== plain.mappedStatus) {
       const [next] = await db
         .update(generations)
-        .set({ status: "queued", updatedAt: new Date() })
+        .set({ status: plain.mappedStatus, updatedAt: new Date() })
         .where(eq(generations.id, gen.id))
         .returning();
-      return buildSnapshot(next ?? gen);
+      return buildSnapshot(next ?? gen, plain.outputText || null);
     }
-    return buildSnapshot(gen);
+    return buildSnapshot(gen, plain.outputText || null);
   }
 
-  if (queueStatus.status === "IN_PROGRESS") {
-    if (gen.status !== "generating") {
-      const [next] = await db
-        .update(generations)
-        .set({ status: "generating", updatedAt: new Date() })
-        .where(eq(generations.id, gen.id))
-        .returning();
-      return buildSnapshot(next ?? gen);
-    }
-    return buildSnapshot(gen);
-  }
+  if (plain.mappedStatus === "awaiting_input") {
+    const [sourceMsg] = await db
+      .select({ pendingQuestion: messages.pendingQuestion })
+      .from(messages)
+      .where(eq(messages.id, gen.sourceMessageId))
+      .limit(1);
 
-  if (queueStatus.status === "COMPLETED") {
-    const result = await fal.queue.result(gen.model, {
-      requestId: gen.providerResponseId,
-    });
-    const data = result.data as {
-      images?: Array<{
-        url?: string;
-        width?: number;
-        height?: number;
-        content_type?: string;
-      }>;
+    const existingPending =
+      (sourceMsg?.pendingQuestion as PendingQuestionPayload | null) ?? null;
+
+    const mergedPending: PendingQuestionPayload = {
+      ...(plain.pendingQuestion ?? {
+        prompt: "Clarification needed to continue.",
+      }),
+      ...(existingPending?.sourceAssetId
+        ? { sourceAssetId: existingPending.sourceAssetId }
+        : {}),
     };
-    const image = data?.images?.[0];
-    if (!image?.url) {
+
+    await db
+      .update(messages)
+      .set({ pendingQuestion: mergedPending })
+      .where(eq(messages.id, gen.sourceMessageId));
+
+    const [next] = await db
+      .update(generations)
+      .set({ status: "awaiting_input", updatedAt: new Date() })
+      .where(eq(generations.id, gen.id))
+      .returning();
+
+    return buildSnapshot(next ?? gen, plain.outputText || null);
+  }
+
+  if (plain.mappedStatus === "completed") {
+    const [existingAsset] = await db
+      .select()
+      .from(assets)
+      .where(eq(assets.generationId, gen.id))
+      .limit(1);
+
+    if (!existingAsset && plain.primaryFile?.url) {
+      const [sourceMsg] = await db
+        .select({ pendingQuestion: messages.pendingQuestion })
+        .from(messages)
+        .where(eq(messages.id, gen.sourceMessageId))
+        .limit(1);
+      const sourceAssetId =
+        (sourceMsg?.pendingQuestion as PendingQuestionPayload | null)
+          ?.sourceAssetId ?? null;
+
+      await db.insert(assets).values({
+        ownerId,
+        generationId: gen.id,
+        sourceAssetId,
+        mediaType: plain.primaryFile.mediaType,
+        storageKey: plain.primaryFile.url,
+        mimeType: plain.primaryFile.mimeType,
+        width: plain.primaryFile.width,
+        height: plain.primaryFile.height,
+        durationMs: plain.primaryFile.durationMs,
+      });
+    }
+
+    if (!existingAsset && !plain.primaryFile?.url && !plain.outputText) {
       const failed = await finalizeGenerationTicket({
         generationId: gen.id,
         ownerId,
         outcome: "failed",
         errorCode: "GEN_002",
-        errorMessage: "Provider completed without returning an image.",
+        errorMessage:
+          "Agent completed without returning an artifact or text response.",
       });
       return buildSnapshot(failed ?? gen);
     }
-
-    await db.insert(assets).values({
-      ownerId,
-      generationId: gen.id,
-      mediaType: gen.mediaType,
-      storageKey: image.url,
-      mimeType: image.content_type ?? "image/png",
-      width: image.width ?? null,
-      height: image.height ?? null,
-    });
 
     const completed = await finalizeGenerationTicket({
       generationId: gen.id,
@@ -449,10 +522,38 @@ export async function pollAndAdvanceGeneration(
       outcome: "completed",
     });
 
-    return buildSnapshot(completed ?? gen);
+    if (plain.outputText && gen.status !== "completed") {
+      await db.insert(messages).values({
+        conversationId: gen.conversationId,
+        ownerId,
+        role: "assistant",
+        content: plain.outputText,
+      });
+    }
+
+    return buildSnapshot(completed ?? gen, plain.outputText || null);
   }
 
-  return buildSnapshot(gen);
+  if (plain.mappedStatus === "cancelled") {
+    const cancelled = await finalizeGenerationTicket({
+      generationId: gen.id,
+      ownerId,
+      outcome: "cancelled",
+      errorCode: plain.errorCode ?? "CANCELLED",
+      errorMessage: plain.errorMessage ?? "Generation was cancelled.",
+    });
+    return buildSnapshot(cancelled ?? gen, plain.outputText || null);
+  }
+
+  const failed = await finalizeGenerationTicket({
+    generationId: gen.id,
+    ownerId,
+    outcome: "failed",
+    errorCode: plain.errorCode ?? "GEN_002",
+    errorMessage:
+      plain.errorMessage ?? "Generation could not be completed by agent.",
+  });
+  return buildSnapshot(failed ?? gen, plain.outputText || null);
 }
 
 export async function respondToGenerationQuestion(params: {
@@ -466,6 +567,56 @@ export async function respondToGenerationQuestion(params: {
 
   if (gen.status !== "awaiting_input") {
     return buildSnapshot(gen);
+  }
+
+  const isSimulated = Boolean(gen.providerResponseId?.startsWith("sim:"));
+
+  if (!isSimulated && gen.providerResponseId && process.env.FAL_KEY?.trim()) {
+    const db = getDb();
+    const [sourceMsg] = await db
+      .select({ pendingQuestion: messages.pendingQuestion })
+      .from(messages)
+      .where(eq(messages.id, gen.sourceMessageId))
+      .limit(1);
+
+    const pending =
+      (sourceMsg?.pendingQuestion as PendingQuestionPayload | null) ?? null;
+
+    if (params.decision === "decline" && pending?.kind !== "approval") {
+      try {
+        const cancelledView = await cancelAgentResponse(gen.providerResponseId);
+        return syncGenerationFromAgentResponse(
+          gen,
+          params.ownerId,
+          cancelledView
+        );
+      } catch {
+        const cancelled = await finalizeGenerationTicket({
+          generationId: gen.id,
+          ownerId: params.ownerId,
+          outcome: "cancelled",
+          errorCode: "USER_DECLINED",
+          errorMessage: "Action declined by user.",
+        });
+        return buildSnapshot(cancelled ?? gen);
+      }
+    }
+
+    if (pending?.inputRequestId) {
+      const answer = buildAgentAnswerFromUserResponse({
+        pendingQuestion: pending,
+        decision: params.decision,
+        answerText: params.answer,
+      });
+
+      const updatedView = await answerAgentInput({
+        responseId: gen.providerResponseId,
+        inputRequestId: pending.inputRequestId,
+        answer,
+      });
+
+      return syncGenerationFromAgentResponse(gen, params.ownerId, updatedView);
+    }
   }
 
   if (params.decision === "decline") {

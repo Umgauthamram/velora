@@ -154,6 +154,14 @@ export function GenerationProgressCard({
             {snapshot.pendingQuestion.prompt}
           </p>
 
+          {snapshot.pendingQuestion.description &&
+          snapshot.pendingQuestion.description !==
+            snapshot.pendingQuestion.prompt ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              {snapshot.pendingQuestion.description}
+            </p>
+          ) : null}
+
           {snapshot.pendingQuestion.choices?.length ? (
             <div className="flex flex-wrap gap-2">
               {snapshot.pendingQuestion.choices.map((choice) => (
@@ -215,6 +223,12 @@ export function GenerationProgressCard({
             </button>
           ) : null}
         </div>
+      ) : null}
+
+      {snapshot.outputText ? (
+        <p className="text-sm text-[var(--text-primary)] whitespace-pre-wrap">
+          {snapshot.outputText}
+        </p>
       ) : null}
 
       {snapshot.asset ? (

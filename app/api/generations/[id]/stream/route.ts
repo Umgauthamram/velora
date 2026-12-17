@@ -1,5 +1,20 @@
 import { requireActiveSession } from "../../../../../lib/auth/session.ts";
-import { pollAndAdvanceGeneration } from "../../../../../lib/generations/runner.ts";
+import { getOwnedGeneration } from "../../../../../lib/db/ownership.ts";
+import { streamAgentResponse } from "../../../../../lib/fal/agent.ts";
+import {
+  pollAndAdvanceGeneration,
+  syncGenerationFromAgentResponse,
+  type GenerationSnapshot,
+} from "../../../../../lib/generations/runner.ts";
+
+function isTerminalOrPaused(status: GenerationSnapshot["status"]): boolean {
+  return (
+    status === "completed" ||
+    status === "failed" ||
+    status === "cancelled" ||
+    status === "awaiting_input"
+  );
+}
 
 export async function GET(
   request: Request,
@@ -25,13 +40,66 @@ export async function GET(
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const sendSnapshot = (payload: unknown) => {
+      const sendSnapshot = (payload: GenerationSnapshot) => {
         controller.enqueue(
           encoder.encode(`event: snapshot\ndata: ${JSON.stringify(payload)}\n\n`)
         );
       };
 
       try {
+        const gen = await getOwnedGeneration(session.user.id, id);
+        if (!gen) {
+          controller.enqueue(
+            encoder.encode(
+              `event: error\ndata: ${JSON.stringify({
+                code: "MEDIA_003",
+                message: "This item is unavailable.",
+              })}\n\n`
+            )
+          );
+          return;
+        }
+
+        const isSimulated = Boolean(gen.providerResponseId?.startsWith("sim:"));
+
+        if (
+          !isSimulated &&
+          gen.providerResponseId &&
+          process.env.FAL_KEY?.trim() &&
+          !isTerminalOrPaused(gen.status)
+        ) {
+          let lastKey = "";
+          try {
+            for await (const view of streamAgentResponse(
+              gen.providerResponseId,
+              request.signal
+            )) {
+              if (request.signal.aborted) break;
+
+              const current = await getOwnedGeneration(session.user.id, id);
+              if (!current) break;
+
+              const snapshot = await syncGenerationFromAgentResponse(
+                current,
+                session.user.id,
+                view
+              );
+
+              const key = `${snapshot.status}:${snapshot.updatedAt}:${snapshot.outputText ?? ""}`;
+              if (key !== lastKey) {
+                lastKey = key;
+                sendSnapshot(snapshot);
+              }
+
+              if (isTerminalOrPaused(snapshot.status)) {
+                return;
+              }
+            }
+          } catch {
+            // Fall through to poll-based recovery if stream closes or errors
+          }
+        }
+
         for (let i = 0; i < 60; i++) {
           if (request.signal.aborted) break;
 
@@ -50,12 +118,7 @@ export async function GET(
 
           sendSnapshot(snapshot);
 
-          if (
-            snapshot.status === "completed" ||
-            snapshot.status === "failed" ||
-            snapshot.status === "cancelled" ||
-            snapshot.status === "awaiting_input"
-          ) {
+          if (isTerminalOrPaused(snapshot.status)) {
             break;
           }
 

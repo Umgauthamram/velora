@@ -10,16 +10,16 @@
 - **Frameworks / Libraries**: Next.js 16 (App Router), React 19, Tailwind CSS v4, pnpm, Veeshree, `@fal-ai/client`, Drizzle ORM (`@neondatabase/serverless`), Upstash Redis, Upstash Blob, Auth.js (`next-auth@beta`), Nodemailer, Geist, Lucide, Sonner, next-themes
 
 ## 2. Active Feature / Milestone
-- **Current Focus**: Phase 10 complete (Shared visual language, dark/light/system themes, geometric V favicon, accessible UI primitives)
-- **Status**: Ready for Phase 11 (Landing page & sign-in integration)
+- **Current Focus**: Phase 11 complete (Landing page `/`, signed-in "Open studio" CTA, Create/Refine/Animate preview, and `/privacy`)
+- **Status**: Ready for Phase 12 (Studio workspace `/studio`)
 
 ## 3. Recent Progress (Rolling Snapshot - Max 5)
-- Phase 07: Configured Auth.js v5 Google OAuth, non-merging identity rules, `/login` & `/signup` (`af07839`)
 - Phase 08: Switched private storage to Upstash Blob and added Gmail OTP (`f82688c`)
 - Phase 09: Added Redis-backed session protection, global logout, and origin checks (`2af20c3`, build fix `6aa3c8e`)
-- Phase 10: Installed `geist`, `lucide-react`, `sonner`, `next-themes`; configured `app/icon.svg`, `app/globals.css` theme tokens, `ThemeProvider`, `VeloraLogo`, `ThemeToggle`, and `StatusBadge`
+- Phase 10: Configured Geist, Lucide, Sonner, next-themes, dark/light tokens, geometric V favicon (`691825e`)
+- Phase 11: Built Landing page (`app/page.tsx`) with product preview, `Create → Refine → Animate` steps, session-aware `Open studio` CTA, and `/privacy`
 
 ## 4. Next Immediate Steps
-- [ ] Phase 11: Build Landing page (`/`) with product preview, Create/Refine/Animate flow, and signed-in "Open studio" CTA
 - [ ] Phase 12: Arrange Studio (`/studio`) with 240 px collapsible sidebar, 60 px top bar, 840 px thread, 800 px composer, and 4 starters
-- [ ] Phase 13–16: Ticket reservations, live progress card, file upload validation, history & recovery
+- [ ] Phase 13: Ticket reservation & one-active-job concurrency lock in Neon
+- [ ] Phase 14–16: Live progress card, attachment validation, history & recovery

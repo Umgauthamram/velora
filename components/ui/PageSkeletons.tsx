@@ -98,10 +98,15 @@ export function SettingsSkeleton() {
   return (
     <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
       <HeaderSkeleton title="Settings" />
-      <main className="flex-1 w-full px-6 py-8 space-y-6">
-        <div className="h-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
-        <div className="h-36 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
-        <div className="h-32 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
+      <main className="flex-1 w-full px-6 py-8">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="h-52 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse"
+            />
+          ))}
+        </div>
       </main>
     </div>
   );

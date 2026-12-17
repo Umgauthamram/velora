@@ -9,15 +9,16 @@
 - **Frameworks / Libraries**: Next.js 16 (App Router), React 19, Tailwind CSS v4, pnpm, Veeshree, `@fal-ai/client`, Drizzle ORM (`@neondatabase/serverless`), Upstash Redis, Upstash Blob, Auth.js (`next-auth@beta`), Nodemailer
 
 ## 2. Active Feature / Milestone
-- **Current Focus**: Phase 08 complete (Gmail OTP delivery + Upstash Blob storage + `/verify-email`)
-- **Status**: Ready for Phase 09 (Redis-backed session protection & revocation)
+- **Current Focus**: Phase 09 complete (Redis-backed session protection, origin checks, logout & global logout, fail-safe outage handling)
+- **Status**: Ready for Phase 10 (Shared visual language & design tokens)
 
 ## 3. Recent Progress (Rolling Snapshot - Max 5)
 - Phase 06: Defined 10-table ownership schema, pushed to Neon, and verified cross-user isolation (`771129d`)
 - Phase 07: Configured Auth.js v5 Google OAuth, non-merging identity rules, `/login` & `/signup` (`af07839`)
-- Phase 08: Switched private storage to `@upstash/blob` (`lib/storage/blob.ts`, `.env.example`), added Gmail OTP (`lib/auth/otp.ts`, `/api/auth/otp/request`, `/verify-email`)
+- Phase 08: Switched private storage to Upstash Blob and added Gmail OTP (`f82688c`)
+- Phase 09: Added Redis-backed `sessionId` + `sessionVersion` validation (`lib/auth/session.ts`), cookie hardening in `auth.ts`, `/api/auth/logout`, `/api/auth/logout-all`, and `/api/auth/session-status`
 
 ## 4. Next Immediate Steps
-- [ ] Phase 09: Redis-backed session validation, revocation, global logout, and fail-safe outage handling
 - [ ] Phase 10: Build shared visual language (Geist, Tiffany Blue / Ming / dark & light surfaces, Lucide icons, Sonner, next-themes)
-- [ ] Add `UPSTASH_REDIS_REST_URL` (`https://...`) & `UPSTASH_BLOB_TOKEN` in `.env.local` and run `scripts/verify-storage.ts`
+- [ ] Phase 11: Landing page (`/`) and polished auth flows
+- [ ] Phase 12: Studio workspace (`/studio`) with sidebar, top bar, composer, and starter prompts

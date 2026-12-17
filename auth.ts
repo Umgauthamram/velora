@@ -6,6 +6,11 @@ import {
   resolveGoogleUser,
 } from "./lib/auth/identity.ts";
 import { verifyEmailOtp } from "./lib/auth/otp.ts";
+import {
+  createRedisSession,
+  revokeRedisSession,
+  SESSION_TTL_SECONDS,
+} from "./lib/auth/session.ts";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
@@ -50,13 +55,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: resolved.user.email,
           name: resolved.user.displayName ?? undefined,
           role: resolved.user.role,
+          sessionVersion: resolved.user.sessionVersion,
         };
       },
     }),
   ],
   session: {
     strategy: "jwt",
-    maxAge: 24 * 60 * 60, // 24-hour demo session lifetime
+    maxAge: SESSION_TTL_SECONDS,
+  },
+  cookies: {
+    sessionToken: {
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
   },
   pages: {
     signIn: "/login",
@@ -97,34 +113,88 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return "/login?error=AccountSuspended";
       }
 
-      (account as { veloraUserId?: string; veloraRole?: string }).veloraUserId =
-        resolved.user.id;
-      (account as { veloraUserId?: string; veloraRole?: string }).veloraRole =
-        resolved.user.role;
+      (
+        account as {
+          veloraUserId?: string;
+          veloraRole?: string;
+          veloraSessionVersion?: number;
+        }
+      ).veloraUserId = resolved.user.id;
+      (
+        account as {
+          veloraUserId?: string;
+          veloraRole?: string;
+          veloraSessionVersion?: number;
+        }
+      ).veloraRole = resolved.user.role;
+      (
+        account as {
+          veloraUserId?: string;
+          veloraRole?: string;
+          veloraSessionVersion?: number;
+        }
+      ).veloraSessionVersion = resolved.user.sessionVersion;
 
       return true;
     },
     async jwt({ token, account, user }) {
       const custom = account as
-        | { veloraUserId?: string; veloraRole?: string }
+        | {
+            veloraUserId?: string;
+            veloraRole?: string;
+            veloraSessionVersion?: number;
+          }
         | undefined;
+
       if (custom?.veloraUserId) {
+        const sessionVersion = custom.veloraSessionVersion ?? 1;
         token.userId = custom.veloraUserId;
         token.role = custom.veloraRole ?? "user";
+        token.sessionVersion = sessionVersion;
+        token.sessionId = await createRedisSession({
+          userId: custom.veloraUserId,
+          sessionVersion,
+        });
       } else if (user?.id) {
+        const sessionVersion =
+          (user as { sessionVersion?: number }).sessionVersion ?? 1;
         token.userId = user.id;
         token.role = (user as { role?: string }).role ?? "user";
+        token.sessionVersion = sessionVersion;
+        token.sessionId = await createRedisSession({
+          userId: user.id,
+          sessionVersion,
+        });
       }
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
-        (session.user as { id?: string; role?: string }).id =
-          typeof token.userId === "string" ? token.userId : undefined;
-        (session.user as { id?: string; role?: string }).role =
-          typeof token.role === "string" ? token.role : "user";
+        const target = session.user as {
+          id?: string;
+          role?: string;
+          sessionId?: string;
+          sessionVersion?: number;
+        };
+        target.id = typeof token.userId === "string" ? token.userId : undefined;
+        target.role = typeof token.role === "string" ? token.role : "user";
+        target.sessionId =
+          typeof token.sessionId === "string" ? token.sessionId : undefined;
+        target.sessionVersion =
+          typeof token.sessionVersion === "number" ? token.sessionVersion : 1;
       }
       return session;
+    },
+  },
+  events: {
+    async signOut(message) {
+      if ("token" in message && message.token?.sessionId) {
+        try {
+          await revokeRedisSession(String(message.token.sessionId));
+        } catch {
+          // Best-effort cleanup during sign-out
+        }
+      }
     },
   },
 });

@@ -72,6 +72,7 @@ export function SettingsView({
     null
   );
   const [displayName, setDisplayName] = useState(user.displayName ?? "");
+  const [editingProfile, setEditingProfile] = useState(false);
   const [selectedTheme, setSelectedTheme] = useState(user.theme);
   const [saving, setSaving] = useState(false);
   const [revokingAll, setRevokingAll] = useState(false);
@@ -95,6 +96,7 @@ export function SettingsView({
         return;
       }
       setTheme(selectedTheme);
+      setEditingProfile(false);
       toast.success("Settings saved.");
       router.refresh();
     } catch {
@@ -215,24 +217,23 @@ export function SettingsView({
 
             {activeSection === "profile" ? (
               <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 space-y-4 max-w-2xl">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3">
                   <h1 className="text-lg font-medium">Profile</h1>
-                  <StatusBadge tone="neutral" label={user.role} />
+                  <div className="flex items-center gap-2">
+                    <StatusBadge tone="neutral" label={user.role} />
+                    {!editingProfile ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditingProfile(true)}
+                        className="h-9 px-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
 
                 <form onSubmit={handleSave} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-[var(--text-secondary)]">
-                      Verified email
-                    </label>
-                    <input
-                      type="email"
-                      value={user.email}
-                      disabled
-                      className="w-full h-11 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-3.5 text-sm text-[var(--text-secondary)]"
-                    />
-                  </div>
-
                   <div className="space-y-1.5">
                     <label
                       htmlFor="display-name"
@@ -245,19 +246,46 @@ export function SettingsView({
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
+                      disabled={!editingProfile}
                       maxLength={80}
                       required
-                      className="w-full h-11 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-3.5 text-sm focus:outline-none focus:border-[var(--accent-brand)]"
+                      className="w-full h-11 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-3.5 text-sm disabled:opacity-75 focus:outline-none focus:border-[var(--accent-brand)]"
                     />
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={saving || !displayName.trim()}
-                    className="h-10 px-5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-sm font-medium disabled:opacity-50 cursor-pointer"
-                  >
-                    {saving ? "Saving..." : "Save changes"}
-                  </button>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-[var(--text-secondary)]">
+                      Verified email
+                    </label>
+                    <input
+                      type="email"
+                      value={user.email}
+                      disabled
+                      className="w-full h-11 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-3.5 text-sm text-[var(--text-secondary)]"
+                    />
+                  </div>
+
+                  {editingProfile ? (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={saving || !displayName.trim()}
+                        className="h-10 px-5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-sm font-medium disabled:opacity-50 cursor-pointer"
+                      >
+                        {saving ? "Saving..." : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDisplayName(user.displayName ?? "");
+                          setEditingProfile(false);
+                        }}
+                        className="h-10 px-4 rounded-lg border border-[var(--border-subtle)] text-sm font-medium cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : null}
                 </form>
               </section>
             ) : null}

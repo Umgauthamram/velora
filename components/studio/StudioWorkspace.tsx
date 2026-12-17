@@ -305,13 +305,13 @@ export function StudioWorkspace({
     if (!file) return;
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      toast.error("Choose a JPEG, PNG or WebP up to 10 MB.");
+      toast.error("Choose a JPEG, PNG or WebP up to 4 MB.");
       e.target.value = "";
       return;
     }
 
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("This file is too large. Choose a file up to 10 MB.");
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error("This file is too large. Choose a file up to 4 MB.");
       e.target.value = "";
       return;
     }

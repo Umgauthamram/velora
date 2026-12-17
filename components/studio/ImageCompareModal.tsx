@@ -1,7 +1,7 @@
 "use client";
 
 import { Columns2, Download, SlidersHorizontal, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function ImageCompareModal({
   originalUrl,
@@ -18,6 +18,33 @@ export function ImageCompareModal({
 }) {
   const [mode, setMode] = useState<"side-by-side" | "slider">("side-by-side");
   const [sliderPos, setSliderPos] = useState(50);
+  const [originalError, setOriginalError] = useState(false);
+  const [refinedError, setRefinedError] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const sliderContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        onClose();
+      } else if (mode === "slider" && e.key === "ArrowLeft") {
+        setSliderPos((p) => Math.max(0, p - 5));
+      } else if (mode === "slider" && e.key === "ArrowRight") {
+        setSliderPos((p) => Math.min(100, p + 5));
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mode, onClose]);
+
+  function updateSliderFromPointer(clientX: number) {
+    const el = sliderContainerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setSliderPos(Math.max(0, Math.min(100, Math.round(pct))));
+  }
 
   return (
     <div
@@ -85,12 +112,19 @@ export function ImageCompareModal({
                     <span>Download</span>
                   </a>
                 </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={originalUrl}
-                  alt="Original version"
-                  className="w-full rounded-lg object-contain max-h-[420px]"
-                />
+                {originalError ? (
+                  <div className="rounded-lg border border-amber-300/60 dark:border-amber-800/60 bg-amber-100/40 dark:bg-amber-950/30 p-6 text-center text-xs text-[var(--text-secondary)]">
+                    Original image could not be loaded or its temporary link has expired.
+                  </div>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={originalUrl}
+                    alt="Original version"
+                    onError={() => setOriginalError(true)}
+                    className="w-full rounded-lg object-contain max-h-[420px]"
+                  />
+                )}
               </div>
 
               <div className="rounded-xl border border-[var(--accent-brand)]/60 bg-[var(--bg-sidebar)] p-3 space-y-2">
@@ -107,38 +141,68 @@ export function ImageCompareModal({
                     <span>Download</span>
                   </a>
                 </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={refinedUrl}
-                  alt="Refined version"
-                  className="w-full rounded-lg object-contain max-h-[420px]"
-                />
+                {refinedError ? (
+                  <div className="rounded-lg border border-amber-300/60 dark:border-amber-800/60 bg-amber-100/40 dark:bg-amber-950/30 p-6 text-center text-xs text-[var(--text-secondary)]">
+                    Refined image could not be loaded or its temporary link has expired.
+                  </div>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={refinedUrl}
+                    alt="Refined version"
+                    onError={() => setRefinedError(true)}
+                    className="w-full rounded-lg object-contain max-h-[420px]"
+                  />
+                )}
               </div>
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="relative w-full max-w-3xl mx-auto aspect-[4/3] rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-sidebar)]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={refinedUrl}
-                  alt="Refined version"
-                  className="absolute inset-0 w-full h-full object-contain"
-                />
-                <div
-                  className="absolute inset-0 overflow-hidden"
-                  style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={originalUrl}
-                    alt="Original version"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
-                <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-[var(--accent-brand)]"
-                  style={{ left: `${sliderPos}%` }}
-                />
+              <div
+                ref={sliderContainerRef}
+                onPointerDown={(e) => {
+                  setDragging(true);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  updateSliderFromPointer(e.clientX);
+                }}
+                onPointerMove={(e) => {
+                  if (dragging) updateSliderFromPointer(e.clientX);
+                }}
+                onPointerUp={() => setDragging(false)}
+                onPointerCancel={() => setDragging(false)}
+                className="relative w-full max-w-3xl mx-auto aspect-[4/3] rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] select-none touch-none cursor-ew-resize"
+              >
+                {refinedError || originalError ? (
+                  <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-xs text-[var(--text-secondary)]">
+                    One or both images could not be loaded or their temporary links have expired.
+                  </div>
+                ) : (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={refinedUrl}
+                      alt="Refined version"
+                      onError={() => setRefinedError(true)}
+                      className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                    />
+                    <div
+                      className="absolute inset-0 overflow-hidden pointer-events-none"
+                      style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={originalUrl}
+                        alt="Original version"
+                        onError={() => setOriginalError(true)}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div
+                      className="absolute top-0 bottom-0 w-0.5 bg-[var(--accent-brand)] pointer-events-none"
+                      style={{ left: `${sliderPos}%` }}
+                    />
+                  </>
+                )}
               </div>
 
               <div className="max-w-3xl mx-auto flex items-center gap-3 text-xs text-[var(--text-secondary)]">

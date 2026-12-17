@@ -21,7 +21,7 @@ describe("upload magic-byte validation", () => {
     expect(detectImageMimeFromBytes(png)).toBe("image/png");
     expect(detectImageMimeFromBytes(webp)).toBe("image/webp");
     expect(getExtensionForMime("image/jpeg")).toBe("jpg");
-    expect(MAX_IMAGE_UPLOAD_BYTES).toBe(10 * 1024 * 1024);
+    expect(MAX_IMAGE_UPLOAD_BYTES).toBe(4 * 1024 * 1024);
   });
 
   it("rejects disguised SVG or plain text bytes", () => {

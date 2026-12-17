@@ -7,6 +7,8 @@ import {
 import { getDb } from "../../../../lib/db/index.ts";
 import { getOwnedAsset, getOwnedProject } from "../../../../lib/db/ownership.ts";
 import { assets, projectAssets, projects } from "../../../../lib/db/schema.ts";
+import { toBrowserAssetUrl } from "../../../../lib/storage/blob.ts";
+import { ensureDurableAssetStorage } from "../../../../lib/storage/durable.ts";
 
 export async function GET(
   _request: Request,
@@ -60,7 +62,7 @@ export async function GET(
       id: item.assetId,
       mediaType: item.mediaType,
       mimeType: item.mimeType,
-      previewUrl: item.storageKey,
+      previewUrl: toBrowserAssetUrl(item.assetId, item.storageKey),
       savedAt: item.savedAt.toISOString(),
     })),
   });
@@ -111,12 +113,26 @@ export async function POST(
     );
   }
 
+  let durableAsset = asset;
+  try {
+    durableAsset = await ensureDurableAssetStorage(asset, session.user.id);
+  } catch {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "SYSTEM_001",
+        message: "Could not copy media to private project storage.",
+      },
+      { status: 502 }
+    );
+  }
+
   const db = getDb();
   await db
     .insert(projectAssets)
     .values({
       projectId: project.id,
-      assetId: asset.id,
+      assetId: durableAsset.id,
       ownerId: session.user.id,
     })
     .onConflictDoNothing();
@@ -124,7 +140,7 @@ export async function POST(
   await db
     .update(projects)
     .set({
-      coverAssetId: project.coverAssetId ?? asset.id,
+      coverAssetId: project.coverAssetId ?? durableAsset.id,
       updatedAt: new Date(),
     })
     .where(eq(projects.id, project.id));

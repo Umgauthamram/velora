@@ -21,6 +21,11 @@ import {
 } from "../fal/agent.ts";
 import { DEFAULT_IMAGE_MODEL } from "../fal/client.ts";
 import {
+  getSignedDownloadUrl,
+  isPrivateStorageKey,
+  toBrowserAssetUrl,
+} from "../storage/blob.ts";
+import {
   finalizeGenerationTicket,
   getBudgetStatus,
   reserveGenerationTicket,
@@ -104,7 +109,9 @@ async function buildSnapshot(
       .from(assets)
       .where(eq(assets.id, assetRow.sourceAssetId))
       .limit(1);
-    sourcePreviewUrl = src?.storageKey ?? null;
+    sourcePreviewUrl = src
+      ? toBrowserAssetUrl(assetRow.sourceAssetId, src.storageKey)
+      : null;
   }
 
   const [sourceMsg] = await db
@@ -135,7 +142,7 @@ async function buildSnapshot(
       ? {
           id: assetRow.id,
           mimeType: assetRow.mimeType,
-          previewUrl: assetRow.storageKey,
+          previewUrl: toBrowserAssetUrl(assetRow.id, assetRow.storageKey),
           sourceAssetId: assetRow.sourceAssetId,
           sourcePreviewUrl,
         }
@@ -177,7 +184,18 @@ export async function startGenerationJob(params: {
       };
     }
     verifiedSourceAssetId = ownedSource.id;
-    sourceImageUrl = ownedSource.storageKey;
+    if (isPrivateStorageKey(ownedSource.storageKey)) {
+      try {
+        sourceImageUrl = await getSignedDownloadUrl({
+          key: ownedSource.storageKey,
+          expiresInSeconds: 300,
+        });
+      } catch {
+        sourceImageUrl = null;
+      }
+    } else {
+      sourceImageUrl = ownedSource.storageKey;
+    }
   }
 
   let conversationId = params.conversationId;

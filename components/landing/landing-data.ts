@@ -45,7 +45,7 @@ export const LANDING_CAPABILITIES: readonly LandingCapability[] = [
     title: "Create with references",
     description:
       "Upload a photograph or select an earlier generation to guide your next result.",
-    detail: "Private JPEG, PNG, and WebP uploads up to 10 MB.",
+    detail: "Private JPEG, PNG, and WebP uploads up to 4 MB.",
   },
   {
     id: "keep-everything-together",
@@ -218,7 +218,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: "Can I upload my own photographs?",
-    a: "Yes. You can attach JPEG, PNG, or WebP images up to 10 MB. Files are validated by magic bytes on the server and stored privately with signed access URLs.",
+    a: "Yes. You can attach JPEG, PNG, or WebP images up to 4 MB. Files are validated by magic bytes on the server and stored privately with signed access URLs.",
   },
   {
     q: "Can I edit a previously generated image?",

@@ -8,6 +8,8 @@ import { getDb } from "../../../lib/db/index.ts";
 import { getOwnedAsset } from "../../../lib/db/ownership.ts";
 import { assets, projectAssets, projects } from "../../../lib/db/schema.ts";
 import { checkRateLimit } from "../../../lib/ratelimit/limiter.ts";
+import { toBrowserAssetUrl } from "../../../lib/storage/blob.ts";
+import { ensureDurableAssetStorage } from "../../../lib/storage/durable.ts";
 
 export async function GET() {
   const session = await requireActiveSession();
@@ -51,7 +53,10 @@ export async function GET() {
       (countByProject.get(link.projectId) ?? 0) + 1
     );
     if (!coverByProject.has(link.projectId)) {
-      coverByProject.set(link.projectId, link.storageKey);
+      coverByProject.set(
+        link.projectId,
+        toBrowserAssetUrl(link.assetId, link.storageKey)
+      );
     }
   }
 
@@ -118,7 +123,19 @@ export async function POST(request: Request) {
         { status: 404 }
       );
     }
-    verifiedAssetId = owned.id;
+    try {
+      const durable = await ensureDurableAssetStorage(owned, session.user.id);
+      verifiedAssetId = durable.id;
+    } catch {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "SYSTEM_001",
+          message: "Could not copy media to private project storage.",
+        },
+        { status: 502 }
+      );
+    }
   }
 
   const db = getDb();

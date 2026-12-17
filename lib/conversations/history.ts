@@ -4,6 +4,7 @@ import { getOwnedConversation } from "../db/ownership.ts";
 import { assets, generations, messages } from "../db/schema.ts";
 import type { PendingQuestionPayload } from "../fal/agent.ts";
 import type { GenerationSnapshot } from "../generations/runner.ts";
+import { toBrowserAssetUrl } from "../storage/blob.ts";
 
 export interface LoadedThreadItem {
   id: string;
@@ -87,11 +88,17 @@ export async function loadOwnedConversationThread(
           ? {
               id: assetRow.id,
               mimeType: assetRow.mimeType,
-              previewUrl: assetRow.storageKey,
+              previewUrl: toBrowserAssetUrl(assetRow.id, assetRow.storageKey),
               sourceAssetId: assetRow.sourceAssetId,
-              sourcePreviewUrl:
-                assetRows.find((a) => a.id === assetRow.sourceAssetId)
-                  ?.storageKey ?? null,
+              sourcePreviewUrl: (() => {
+                if (!assetRow.sourceAssetId) return null;
+                const src = assetRows.find(
+                  (a) => a.id === assetRow.sourceAssetId
+                );
+                return src
+                  ? toBrowserAssetUrl(src.id, src.storageKey)
+                  : `/api/assets/${assetRow.sourceAssetId}`;
+              })(),
             }
           : null,
         createdAt: g.createdAt.toISOString(),

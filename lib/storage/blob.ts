@@ -48,3 +48,19 @@ export async function deletePrivateObject(key: string): Promise<void> {
   const bucket = getBlobBucket();
   await bucket.del(key);
 }
+
+export function isPrivateStorageKey(storageKey: string): boolean {
+  return (
+    Boolean(storageKey) &&
+    !storageKey.startsWith("data:") &&
+    !storageKey.startsWith("http://") &&
+    !storageKey.startsWith("https://")
+  );
+}
+
+export function toBrowserAssetUrl(assetId: string, storageKey: string): string {
+  if (storageKey.startsWith("data:")) {
+    return storageKey;
+  }
+  return `/api/assets/${assetId}`;
+}

@@ -9,6 +9,7 @@ import { assets } from "../../../lib/db/schema.ts";
 import { putPrivateObject } from "../../../lib/storage/blob.ts";
 import {
   detectImageMimeFromBytes,
+  extractImageDimensions,
   getExtensionForMime,
   MAX_IMAGE_UPLOAD_BYTES,
 } from "../../../lib/storage/upload-validation.ts";
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         code: "MEDIA_001",
-        message: "Choose a JPEG, PNG or WebP up to 10 MB.",
+        message: "Choose a JPEG, PNG or WebP up to 4 MB.",
       },
       { status: 400 }
     );
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         code: "MEDIA_001",
-        message: "Choose a JPEG, PNG or WebP up to 10 MB.",
+        message: "Choose a JPEG, PNG or WebP up to 4 MB.",
       },
       { status: 413 }
     );
@@ -73,7 +74,19 @@ export async function POST(request: Request) {
       {
         ok: false,
         code: "MEDIA_001",
-        message: "Choose a JPEG, PNG or WebP up to 10 MB.",
+        message: "Choose a JPEG, PNG or WebP up to 4 MB.",
+      },
+      { status: 415 }
+    );
+  }
+
+  const dimensions = extractImageDimensions(bytes, detectedMime);
+  if (!dimensions) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "MEDIA_001",
+        message: "The selected image appears corrupted or unreadable.",
       },
       { status: 415 }
     );
@@ -107,6 +120,8 @@ export async function POST(request: Request) {
       mediaType: "image",
       storageKey,
       mimeType: detectedMime,
+      width: dimensions.width,
+      height: dimensions.height,
     })
     .returning();
 

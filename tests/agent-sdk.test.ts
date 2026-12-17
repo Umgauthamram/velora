@@ -361,4 +361,42 @@ describe("fal Agent SDK mapping & helpers", () => {
     expect(typeof status.dailyBudgetUsd).toBe("number");
     expect(status.maxConcurrentGenerations).toBeGreaterThanOrEqual(1);
   });
+
+  it("handles text-only response, missing artifact, and provider errors", () => {
+    const textOnly = mapAgentResponseToPlainSnapshot(
+      makeResponseView({
+        status: "completed",
+        output_text: "I need more details before generating.",
+        artifacts: [],
+        final_artifacts: [],
+      }),
+      "image"
+    );
+    expect(textOnly.mappedStatus).toBe("completed");
+    expect(textOnly.primaryArtifact).toBeNull();
+    expect(textOnly.primaryFile).toBeNull();
+    expect(textOnly.outputText).toBe("I need more details before generating.");
+
+    const missingArtifact = mapAgentResponseToPlainSnapshot(
+      makeResponseView({
+        status: "completed",
+        output_text: "",
+        artifacts: [],
+        final_artifacts: [],
+      }),
+      "image"
+    );
+    expect(missingArtifact.primaryFile).toBeNull();
+
+    const providerFailed = mapAgentResponseToPlainSnapshot(
+      makeResponseView({
+        status: "failed",
+        error: { code: "BALANCE_EXHAUSTED", message: "Insufficient balance." },
+      }),
+      "image"
+    );
+    expect(providerFailed.mappedStatus).toBe("failed");
+    expect(providerFailed.errorCode).toBe("BALANCE_EXHAUSTED");
+    expect(providerFailed.errorMessage).toBe("Insufficient balance.");
+  });
 });

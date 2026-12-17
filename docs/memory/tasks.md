@@ -7,7 +7,7 @@
 - [x] Phase 33: Real image editing, artifact reuse, & durable Upstash Blob storage (`lib/storage/durable.ts`, `/api/assets/[id]` media URL separation, 4 MB upload limit + dimension check, `ImageCompareModal` hardening)
 - [x] Phase 34: Credit accounting, daily spending enforcement, rate limiting, & admin/provider controls (`lib/generations/budget.ts`, `lib/ratelimit/limiter.ts`, `/api/admin/provider`, `tests/budget.test.ts`)
 - [x] Phase 35: Complete video generation & 6 creative skills wiring (`StudioWorkspace.tsx` Animate fix, `lib/skills/presets.ts`, `applySkillGuidance` in `runner.ts`)
-- [ ] Phase 36: Full testing, security check, & Vercel deployment
+- [x] Phase 36: Full testing, account deletion, security check, & build verification (`DELETE /api/settings`, `tests/admin.test.ts`, expanded Vitest suite, `pnpm lint/typecheck/test/build`)
 - [ ] Phase 37: Final documentation, write-up, landing-page accuracy, & handoff
 
 ## Release Handoff

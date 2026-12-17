@@ -74,6 +74,32 @@ export function SettingsView({
   const [selectedTheme, setSelectedTheme] = useState(user.theme);
   const [saving, setSaving] = useState(false);
   const [revokingAll, setRevokingAll] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  async function handleDeleteAccount() {
+    if (deleteConfirm !== "DELETE" || deletingAccount) return;
+    setDeletingAccount(true);
+    try {
+      const res = await fetch("/api/settings", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: deleteConfirm }),
+      });
+      const data = (await res.json()) as { ok: boolean; message?: string };
+      if (!res.ok || !data.ok) {
+        toast.error(data.message ?? "Could not delete account.");
+        return;
+      }
+      toast.success("Account deleted.");
+      router.push("/");
+      router.refresh();
+    } catch {
+      toast.error("Could not delete account.");
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -511,6 +537,36 @@ export function SettingsView({
                       {revokingAll ? "Signing out..." : "Log out everywhere"}
                     </span>
                   </button>
+                </div>
+
+                <div className="pt-4 border-t border-[var(--border-subtle)] space-y-3">
+                  <div>
+                    <h2 className="text-sm font-medium text-red-500">
+                      Delete account
+                    </h2>
+                    <p className="text-xs text-[var(--text-secondary)] mt-1">
+                      Permanently remove your Velora account, conversations, and
+                      saved project links. Type DELETE to confirm.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <input
+                      type="text"
+                      value={deleteConfirm}
+                      onChange={(e) => setDeleteConfirm(e.target.value)}
+                      placeholder="Type DELETE"
+                      aria-label="Type DELETE to confirm account deletion"
+                      className="h-10 w-44 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-3 text-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={deleteConfirm !== "DELETE" || deletingAccount}
+                      onClick={() => void handleDeleteAccount()}
+                      className="h-10 px-4 rounded-lg bg-red-600 text-white text-sm font-medium disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      {deletingAccount ? "Deleting..." : "Delete account"}
+                    </button>
+                  </div>
                 </div>
               </section>
             ) : null}

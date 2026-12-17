@@ -237,7 +237,10 @@ export function GenerationProgressCard({
             {snapshot.asset.mimeType.startsWith("video/") ? (
               <video
                 src={snapshot.asset.previewUrl}
+                poster={snapshot.asset.sourcePreviewUrl ?? undefined}
                 controls
+                playsInline
+                preload="metadata"
                 className="w-full max-h-[420px]"
               />
             ) : (

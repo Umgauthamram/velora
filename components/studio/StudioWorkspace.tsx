@@ -21,7 +21,7 @@ import { toast } from "sonner";
 import type { LoadedConversationThread } from "../../lib/conversations/history.ts";
 import { deriveConversationTitle } from "../../lib/conversations/title.ts";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
-import { findSkillPreset } from "../../lib/skills/presets.ts";
+import { findSkillPreset, SKILL_PRESETS } from "../../lib/skills/presets.ts";
 import { CustomSelect } from "../ui/CustomSelect.tsx";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
@@ -59,37 +59,32 @@ const STARTERS = [
     description: "Matte black perfume bottle on pale stone in soft morning light",
     prompt:
       "Create one photo of a matte black perfume bottle on pale stone in soft morning light.",
-    skill: "Product Photo",
+    skill: "Product Photography",
   },
   {
     title: "Warm lighting study",
     description: "Ceramic pour-over kettle beside linen in golden hour light",
     prompt:
       "Create one editorial photo of a matte ceramic pour-over kettle on warm oak in golden hour light.",
-    skill: "Warm Lighting",
+    skill: "Cinematic Director",
   },
   {
     title: "Minimalist packaging",
     description: "Frosted glass serum dropper with crisp studio shadows",
     prompt:
       "Create one clean studio photo of a frosted glass serum bottle on brushed travertine.",
-    skill: "Clean Background",
+    skill: "Background Editor",
   },
   {
     title: "Botanical still life",
     description: "Olive branch and amber apothecary jar on plaster",
     prompt:
       "Create one natural-light still life of an amber glass jar beside an olive branch on textured plaster.",
-    skill: "Editorial",
+    skill: "Commercial Creator",
   },
 ] as const;
 
-const SKILLS = [
-  "Product Photo",
-  "Warm Lighting",
-  "Clean Background",
-  "Editorial",
-] as const;
+const SKILLS = SKILL_PRESETS.map((s) => s.name);
 
 export function StudioWorkspace({
   user,
@@ -123,7 +118,7 @@ export function StudioWorkspace({
           id: item.id,
           role: item.role,
           content: item.content,
-          skill: "Product Photo",
+          skill: "Product Photography",
           generation: item.generation,
         }))
       : []
@@ -141,6 +136,7 @@ export function StudioWorkspace({
   const [editingSource, setEditingSource] = useState<{
     assetId: string;
     previewUrl: string;
+    mode: "image" | "video";
   } | null>(null);
   const [comparingSnapshot, setComparingSnapshot] =
     useState<GenerationSnapshot | null>(null);
@@ -354,6 +350,20 @@ export function StudioWorkspace({
     const trimmed = draft.trim();
     if (!trimmed || sending) return;
 
+    const skillPreset = findSkillPreset(selectedSkill);
+    const intendedMediaType: "image" | "video" =
+      editingSource?.mode === "video" || skillPreset?.mediaType === "video"
+        ? "video"
+        : "image";
+
+    if (intendedMediaType === "video" && !budget.videoEnabled) {
+      toast.error(
+        budget.videoDisabledReason ??
+          "Video generation is disabled until a video budget is approved."
+      );
+      return;
+    }
+
     setSending(true);
     const submissionId = crypto.randomUUID();
 
@@ -366,8 +376,8 @@ export function StudioWorkspace({
           skill: selectedSkill,
           conversationId: activeConversationId,
           clientSubmissionId: submissionId,
-          mediaType: "image",
-          sourceAssetId: editingSource?.assetId,
+          mediaType: intendedMediaType,
+          sourceAssetId: editingSource?.assetId ?? attachment?.assetId,
         }),
       });
 
@@ -620,7 +630,9 @@ export function StudioWorkspace({
             className="h-8 w-8 rounded object-cover"
           />
           <span className="text-[var(--text-primary)] font-medium">
-            Editing selected image
+            {editingSource.mode === "video"
+              ? `Animating selected image · Videos left: ${user.videoTickets}`
+              : "Editing selected image"}
           </span>
           <button
             type="button"
@@ -833,9 +845,10 @@ export function StudioWorkspace({
                         setEditingSource({
                           assetId: snap.asset.id,
                           previewUrl: snap.asset.previewUrl,
+                          mode: "image",
                         });
                         setDraft("Make the lighting warmer and keep the subject consistent.");
-                        setSelectedSkill("Warm Lighting");
+                        setSelectedSkill("Cinematic Director");
                         textareaRef.current?.focus();
                       }}
                       onCompare={(snap) => setComparingSnapshot(snap)}
@@ -848,11 +861,17 @@ export function StudioWorkspace({
                           );
                           return;
                         }
+                        if (user.videoTickets <= 0) {
+                          toast.info("Your video allowance is used up.");
+                          return;
+                        }
                         if (!snap.asset) return;
                         setEditingSource({
                           assetId: snap.asset.id,
                           previewUrl: snap.asset.previewUrl,
+                          mode: "video",
                         });
+                        setSelectedSkill("Image to Motion");
                         setDraft(
                           "Animate with a slow, steady camera push-in and gentle light shimmer."
                         );

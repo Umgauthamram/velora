@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { isSuperAdminEmail, normalizeEmail } from "../lib/auth/identity.ts";
 import { assertSameOrigin } from "../lib/auth/session-store.ts";
 import { getBudgetStatus } from "../lib/generations/tickets.ts";
-import { findSkillPreset, SKILL_PRESETS } from "../lib/skills/presets.ts";
+import {
+  applySkillGuidance,
+  findSkillPreset,
+  SKILL_PRESETS,
+} from "../lib/skills/presets.ts";
 import {
   detectImageMimeFromBytes,
   getExtensionForMime,
@@ -91,10 +95,22 @@ describe("identity & origin helpers", () => {
 });
 
 describe("skills presets", () => {
-  it("resolves presets by id or name", () => {
-    expect(SKILL_PRESETS.length).toBeGreaterThanOrEqual(4);
-    expect(findSkillPreset("warm-lighting")?.name).toBe("Warm Lighting");
-    expect(findSkillPreset("Product Photo")?.id).toBe("product-photo");
+  it("exposes all 6 creative skills, resolves aliases, and applies guidance", () => {
+    expect(SKILL_PRESETS).toHaveLength(6);
+    expect(findSkillPreset("product-photography")?.name).toBe(
+      "Product Photography"
+    );
+    expect(findSkillPreset("Image to Motion")?.mediaType).toBe("video");
+    expect(findSkillPreset("warm-lighting")?.id).toBe("cinematic-director");
+    expect(findSkillPreset("Product Photo")?.id).toBe("product-photography");
     expect(findSkillPreset("nonexistent")).toBeUndefined();
+
+    const guided = applySkillGuidance(
+      "Matte black bottle on stone",
+      "Product Photography"
+    );
+    expect(guided).toContain("Matte black bottle on stone");
+    expect(guided).toContain("[Creative Direction — Product Photography]:");
+    expect(applySkillGuidance("Matte black bottle")).toBe("Matte black bottle");
   });
 });

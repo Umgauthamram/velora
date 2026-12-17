@@ -20,6 +20,7 @@ import {
   type PendingQuestionPayload,
 } from "../fal/agent.ts";
 import { DEFAULT_IMAGE_MODEL } from "../fal/client.ts";
+import { applySkillGuidance } from "../skills/presets.ts";
 import {
   getSignedDownloadUrl,
   isPrivateStorageKey,
@@ -309,11 +310,11 @@ export async function startGenerationJob(params: {
             .where(eq(conversations.id, conversationId));
         }
 
+        const guidedPrompt = applySkillGuidance(trimmedPrompt, params.skill);
         const agentRes = await createAgentResponse({
-          prompt: trimmedPrompt,
+          prompt: guidedPrompt,
           conversationId: remoteConversationId,
           idempotencyKey: params.clientSubmissionId,
-          skills: params.skill ? [params.skill] : undefined,
           sourceImageUrl,
         });
 

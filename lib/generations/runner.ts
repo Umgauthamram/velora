@@ -147,7 +147,8 @@ export async function startGenerationJob(params: {
   const db = getDb();
   const trimmedPrompt = params.prompt.trim();
   const mediaType = params.mediaType ?? "image";
-  const model = DEFAULT_IMAGE_MODEL;
+  const model =
+    mediaType === "video" ? "fal-ai/wan-i2v" : DEFAULT_IMAGE_MODEL;
 
   let verifiedSourceAssetId: string | null = null;
   if (params.sourceAssetId) {

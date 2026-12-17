@@ -7,7 +7,13 @@ import { loadOwnedConversationThread } from "../../lib/conversations/history.ts"
 import { listOwnedConversations } from "../../lib/db/ownership.ts";
 import { getBudgetStatus } from "../../lib/generations/tickets.ts";
 
-async function StudioGate({ chatId }: { chatId?: string }) {
+async function StudioGate({
+  chatId,
+  skillId,
+}: {
+  chatId?: string;
+  skillId?: string;
+}) {
   const session = await requireActiveSession();
 
   if (!session.ok) {
@@ -89,6 +95,7 @@ async function StudioGate({ chatId }: { chatId?: string }) {
         videoDisabledReason: budget.videoDisabledReason,
       }}
       initialConversation={initialConversation}
+      initialSkillId={skillId}
       recentConversations={recent.map((c) => ({
         id: c.id,
         title: c.title,
@@ -101,16 +108,16 @@ async function StudioGate({ chatId }: { chatId?: string }) {
 async function StudioParamsLoader({
   searchParams,
 }: {
-  searchParams: Promise<{ chat?: string }>;
+  searchParams: Promise<{ chat?: string; skill?: string }>;
 }) {
   const params = await searchParams;
-  return <StudioGate chatId={params.chat} />;
+  return <StudioGate chatId={params.chat} skillId={params.skill} />;
 }
 
 export default function StudioPage({
   searchParams,
 }: {
-  searchParams: Promise<{ chat?: string }>;
+  searchParams: Promise<{ chat?: string; skill?: string }>;
 }) {
   return (
     <Suspense

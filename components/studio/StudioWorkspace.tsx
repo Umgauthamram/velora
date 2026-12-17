@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { LoadedConversationThread } from "../../lib/conversations/history.ts";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
+import { findSkillPreset } from "../../lib/skills/presets.ts";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
@@ -95,14 +96,19 @@ export function StudioWorkspace({
   user,
   budget,
   initialConversation,
+  initialSkillId,
   recentConversations,
 }: {
   user: StudioUserSummary;
   budget: { videoEnabled: boolean; videoDisabledReason: string | null };
   initialConversation: LoadedConversationThread | null;
+  initialSkillId?: string;
   recentConversations: StudioConversationSummary[];
 }) {
   const router = useRouter();
+  const initialPreset = initialSkillId
+    ? findSkillPreset(initialSkillId)
+    : undefined;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [chatTitle, setChatTitle] = useState(
@@ -122,8 +128,10 @@ export function StudioWorkspace({
         }))
       : []
   );
-  const [draft, setDraft] = useState("");
-  const [selectedSkill, setSelectedSkill] = useState<string>(SKILLS[0]);
+  const [draft, setDraft] = useState(initialPreset?.templatePrompt ?? "");
+  const [selectedSkill, setSelectedSkill] = useState<string>(
+    initialPreset?.name ?? SKILLS[0]
+  );
   const [attachment, setAttachment] = useState<{
     name: string;
     previewUrl: string;
@@ -485,7 +493,7 @@ export function StudioWorkspace({
           </Link>
 
           <Link
-            href="/studio?view=skills"
+            href="/skills"
             onClick={() => setMobileMenuOpen(false)}
             className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
           >
@@ -796,6 +804,8 @@ export function StudioWorkspace({
                     <GenerationProgressCard
                       key={msg.id}
                       snapshot={msg.generation}
+                      videoEnabled={budget.videoEnabled}
+                      videoDisabledReason={budget.videoDisabledReason}
                       onRespond={handleRespondToQuestion}
                       onReconnect={subscribeToGeneration}
                       onEdit={(snap) => {
@@ -810,6 +820,24 @@ export function StudioWorkspace({
                       }}
                       onCompare={(snap) => setComparingSnapshot(snap)}
                       onSave={(assetId) => setSavingAssetId(assetId)}
+                      onAnimate={(snap) => {
+                        if (!budget.videoEnabled) {
+                          toast.info(
+                            budget.videoDisabledReason ??
+                              "Video generation is disabled until a video budget is approved."
+                          );
+                          return;
+                        }
+                        if (!snap.asset) return;
+                        setEditingSource({
+                          assetId: snap.asset.id,
+                          previewUrl: snap.asset.previewUrl,
+                        });
+                        setDraft(
+                          "Animate with a slow, steady camera push-in and gentle light shimmer."
+                        );
+                        textareaRef.current?.focus();
+                      }}
                     />
                   ) : (
                     <article

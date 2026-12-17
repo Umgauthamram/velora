@@ -1,6 +1,13 @@
 "use client";
 
-import { BookmarkPlus, Columns2, Download, Pencil, RefreshCw } from "lucide-react";
+import {
+  BookmarkPlus,
+  Columns2,
+  Download,
+  Film,
+  Pencil,
+  RefreshCw,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { StatusBadge, type StatusTone } from "../ui/StatusBadge.tsx";
@@ -20,13 +27,18 @@ const STATUS_META: Record<
 
 export function GenerationProgressCard({
   snapshot,
+  videoEnabled = false,
+  videoDisabledReason = null,
   onRespond,
   onReconnect,
   onEdit,
   onCompare,
   onSave,
+  onAnimate,
 }: {
   snapshot: GenerationSnapshot;
+  videoEnabled?: boolean;
+  videoDisabledReason?: string | null;
   onRespond?: (
     generationId: string,
     decision: "approve" | "decline",
@@ -36,6 +48,7 @@ export function GenerationProgressCard({
   onEdit?: (snapshot: GenerationSnapshot) => void;
   onCompare?: (snapshot: GenerationSnapshot) => void;
   onSave?: (assetId: string) => void;
+  onAnimate?: (snapshot: GenerationSnapshot) => void;
 }) {
   const [answer, setAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -166,15 +179,23 @@ export function GenerationProgressCard({
       {snapshot.asset ? (
         <div className="space-y-2">
           <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={snapshot.asset.previewUrl}
-              alt={snapshot.prompt}
-              className="w-full max-h-[420px] object-contain"
-            />
+            {snapshot.asset.mimeType.startsWith("video/") ? (
+              <video
+                src={snapshot.asset.previewUrl}
+                controls
+                className="w-full max-h-[420px]"
+              />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={snapshot.asset.previewUrl}
+                alt={snapshot.prompt}
+                className="w-full max-h-[420px] object-contain"
+              />
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {onEdit ? (
+            {onEdit && snapshot.mediaType === "image" ? (
               <button
                 type="button"
                 onClick={() => onEdit(snapshot)}
@@ -182,6 +203,23 @@ export function GenerationProgressCard({
               >
                 <Pencil size={14} aria-hidden="true" />
                 <span>Edit</span>
+              </button>
+            ) : null}
+            {onAnimate && snapshot.mediaType === "image" ? (
+              <button
+                type="button"
+                disabled={!videoEnabled}
+                title={
+                  !videoEnabled
+                    ? (videoDisabledReason ??
+                      "Video generation is disabled until a video budget is approved.")
+                    : "Animate this image"
+                }
+                onClick={() => onAnimate(snapshot)}
+                className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                <Film size={14} aria-hidden="true" />
+                <span>{videoEnabled ? "Animate" : "Animate (Unavailable)"}</span>
               </button>
             ) : null}
             {snapshot.asset.sourcePreviewUrl && onCompare ? (

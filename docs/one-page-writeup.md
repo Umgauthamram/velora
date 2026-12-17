@@ -5,33 +5,28 @@
 
 ---
 
-## 1. What Shipped in V1
+## 1. Version 1 — What Shipped & Verified
 
-Velora is a Next.js 16 (App Router, strict TypeScript) creative workspace backed by **Neon PostgreSQL (Drizzle ORM)**, **Upstash Redis + Ratelimit**, **Upstash Blob**, **Auth.js v5** (Google OAuth + Gmail OTP), and **`@fal-ai/client`**.
+Velora is a Next.js 16 (App Router, strict TypeScript) creative workspace backed by **Neon PostgreSQL (Drizzle ORM)**, **Upstash Redis + Ratelimit**, **Upstash Blob**, **Auth.js v5** (Google OAuth + Gmail OTP), and the official **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**.
 
-- **Auth & Session Security:** Passwordless Google OAuth and 6-digit Gmail OTP (`nodemailer`) with keyed HMAC-SHA256 digests, 5-minute TTL, 5 max attempts, 60-second resend cooldown, and atomic Lua single-use consumption. Sessions store a random `sessionId` in Upstash Redis and validate against `users.sessionVersion` in Neon for instant single-browser and global logout.
-- **Studio & Ticket Safety:** `/studio` supports prompt composition, starter drafts, magic-byte validated image uploads (`JPEG`/`PNG`/`WebP` <= 10 MB), live SSE progress updates, refresh recovery (`/studio?chat=<id>`), `sourceAssetId` image edit lineage, side-by-side / split-slider comparison, and private projects (`/projects`).
-- **Admin & Cost Controls:** Role-gated `/admin` console with sanitized request metadata, user suspension/revocation, `credit_ledger` ticket grants, last-super-admin protection, and budget-gated video animation.
+- **Agent SDK & Studio:** `/studio` orchestrates `agent.conversations.create` and `agent.responses.{create,retrieve,stream,answer,cancel}` with plain-object snapshot serialization (`output_text`, `final_artifacts`, `pending_inputs`), refresh recovery (`/studio?chat=<id>`), `sourceAssetId` edit lineage with signed HTTPS references, fixed `Animate` (`mediaType: "video"`), and 6 per-turn creative skills.
+- **Auth, Storage & Safety:** Passwordless Google OAuth and 6-digit Gmail OTP (`nodemailer`) with Redis session registry, Neon `sessionVersion` checks, permanent account deletion (`DELETE /api/settings`), `4 MB` magic-byte + dimension-validated uploads, owner-checked `/api/assets/[id]`, and durable Upstash Blob copying when saving assets to `/projects`.
+- **Cost & Admin Controls:** Atomic Neon ticket reservation + `generations_one_active_per_user_uidx`, integer `microUSD` daily spend cap (`UTC` reset), fail-closed rate limiting (`auth` & `generation`), `/admin` user/ledger/provider controls, and explicit Demo mode (`sim:...`) consuming zero real tickets or budget.
+- **Verified Provider Note:** Probing `agent.models.listAgentModels()` with the current `FAL_KEY` returned `This API key requires the AGENT preset permissions` (`AI_DAILY_BUDGET_USD=0.00`). Live paid runs await an `AGENT`-preset key and funded budget; all 28 unit tests, lint, typecheck, and production build pass.
 
 ### Ordered V2 Backlog
-1. Funded live fal.ai image/video runs (`AI_DAILY_BUDGET_USD > 0`) and `FAL_BILLING_KEY` balance sync.
-2. Full Playwright mobile/desktop E2E suite and `k6` load benchmarks against production.
-3. Encrypted multi-account provider key rotation (`PROVIDER_ENCRYPTION_KEY`) in `/admin`.
+1. Regenerate `FAL_KEY` with the `AGENT` preset, fund `AI_DAILY_BUDGET_USD > 0`, and verify live image/edit/video + `FAL_BILLING_KEY` sync.
+2. Add Playwright E2E browser tests and `k6` concurrency benchmarks against staging.
+3. Add encrypted multi-account provider key rotation (`PROVIDER_ENCRYPTION_KEY`) in `/admin`.
 
 ---
 
-## 2. One User Problem
+## 2. User Problem & Product Decisions
 
-Creators lose in-flight generation progress when refreshing a browser tab or switching devices, and repeated clicks can accidentally double-charge limited generation credits. Velora persists every thread, message, and job in Neon, syncs `/studio?chat=<id>`, and automatically reconnects the SSE stream on reload while enforcing a database-level single-active-job lock.
+Creators want to generate and refine visual ideas without losing previous versions, accidentally double-spending limited credits on a refresh, or having saved assets break when temporary provider URLs expire. Velora solves this through conversational creation (`/studio?chat=<id>`), explicit `sourceAssetId` references for non-destructive editing and side-by-side comparison, durable Upstash Blob copying on project save, and limited reviewer allowances (`2` images, `1` video).
 
-## 3. One Key Trade-Off
+## 3. Key Engineering Decisions & Trade-Offs
 
-**Simulated Demo Fallback vs. Blocking All Studio Flows:** During Phase 04, live `fal-ai/flux/dev` testing returned `403 Exhausted balance` on the $0.00 API account. Rather than hard-blocking the entire Studio UX or faking a live provider call, Velora gates live fal calls behind `AI_DAILY_BUDGET_USD > 0` and labels unfunded runs clearly as **Demo mode**, while still exercising the exact same Neon ticket reservation, SSE streaming, edit lineage, and project-saving pipeline.
-
-## 4. One Failure Test
-
-We tested two concurrent tabs competing for a user's **last 1 image ticket** using `Promise.all` against Neon (`scripts/verify-tickets.ts`). Protected by an atomic conditional `UPDATE` and a PostgreSQL partial unique index (`generations_one_active_per_user_uidx`), **exactly 1 request succeeded** and **1 was blocked** (`ACTIVE_JOB_EXISTS`). Unit tests (`pnpm test`) also verified magic-byte rejection of disguised SVG uploads, video budget gating, and cross-origin blocking.
-
-## 5. One Lesson
-
-Next.js 16 with `cacheComponents: true` enforces strict `<Suspense>` boundaries around runtime `searchParams` and session reads, and circular imports between `auth.ts` and session helpers surface only during `next build` page-data collection. Isolating `session-store.ts` from `auth.ts` and running `pnpm typecheck && pnpm build` at every phase kept deployments clean.
+- **Official fal Agent SDK vs. Direct Queue:** Using `createFalClient().agent` enables multi-turn conversation state, `clarification`/`approval` `pending_inputs`, and artifact extraction (`final_artifacts`) while keeping provider response IDs persisted in PostgreSQL for SSE reconnection and duplicate submission deduplication (`clientSubmissionId`).
+- **PostgreSQL Authority + Redis Coordination:** Neon enforces durable ownership, `credit_ledger` auditability, and the single-active-job partial unique index, while Upstash Redis handles fast session revocation, rate limiting, and integer `microUSD` daily spend reservations — never holding DB transactions open across external Agent SDK calls.
+- **Explicit Demo Mode vs. Blocking Unfunded Workspaces:** When `AI_DAILY_BUDGET_USD` is `0.00`, Velora visibly labels runs as **Demo mode** and consumes zero real tickets or monetary budget, rather than silently failing or fabricating live provider output.

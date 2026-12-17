@@ -10,6 +10,10 @@ import {
   pickPrimaryMediaArtifact,
   resolveArtifactMediaFile,
 } from "../lib/fal/agent.ts";
+import {
+  getServerProviderEnvStatus,
+  MODEL_CANDIDATES,
+} from "../lib/fal/provider.ts";
 
 function makeArtifact(overrides: Partial<AgentArtifact> = {}): AgentArtifact {
   return {
@@ -337,5 +341,24 @@ describe("fal Agent SDK mapping & helpers", () => {
     );
     expect(plain.sequenceNumber).toBe(4);
     expect(plain.errorCode).toBe("WARN_0");
+  });
+
+  it("exposes structured model candidates and safe env status", () => {
+    expect(MODEL_CANDIDATES.length).toBeGreaterThanOrEqual(19);
+    expect(
+      MODEL_CANDIDATES.some((m) => m.category === "image_generation")
+    ).toBe(true);
+    expect(MODEL_CANDIDATES.some((m) => m.category === "image_editing")).toBe(
+      true
+    );
+    expect(
+      MODEL_CANDIDATES.some((m) => m.category === "video_generation")
+    ).toBe(true);
+
+    const status = getServerProviderEnvStatus();
+    expect(typeof status.hasFalKey).toBe("boolean");
+    expect(typeof status.hasBillingKey).toBe("boolean");
+    expect(typeof status.dailyBudgetUsd).toBe("number");
+    expect(status.maxConcurrentGenerations).toBeGreaterThanOrEqual(1);
   });
 });

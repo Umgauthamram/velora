@@ -3,7 +3,7 @@
 ## Active Tasks
 - [x] Phase 01–30: Initial full-stack build, auth, Redis sessions, Studio, tickets, SSE, uploads, projects, settings, skills, admin, rate limiting, initial tests & docs
 - [x] Phase 31: Official fal Agent SDK integration (`@fal-ai/client@1.11.0-alpha.4`, `lib/fal/agent.ts`, runner, stream, respond, `tests/agent-sdk.test.ts`)
-- [ ] Phase 32: Live generation & cost verification
+- [x] Phase 32: Live generation, provider access & cost verification (`lib/fal/provider.ts`, `scripts/verify-phase32.ts`, documented `AGENT` preset & `$0` budget blockers)
 - [ ] Phase 33: Real image editing, artifact reuse, & durable Upstash Blob storage
 - [ ] Phase 34: Credit accounting, daily spending enforcement, rate limiting, & admin/provider controls
 - [ ] Phase 35: Video generation & creative skills wiring

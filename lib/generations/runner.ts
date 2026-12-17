@@ -25,9 +25,9 @@ import {
   isPrivateStorageKey,
   toBrowserAssetUrl,
 } from "../storage/blob.ts";
+import { reserveDailySpend, settleDailySpend } from "./budget.ts";
 import {
   finalizeGenerationTicket,
-  getBudgetStatus,
   reserveGenerationTicket,
 } from "./tickets.ts";
 
@@ -274,10 +274,28 @@ export async function startGenerationJob(params: {
   let initialSnapshot: GenerationSnapshot | null = null;
 
   if (!gen.providerResponseId) {
-    const budget = getBudgetStatus();
-    const falKey = process.env.FAL_KEY?.trim();
+    const spend = await reserveDailySpend({
+      generationId: gen.id,
+      mediaType,
+    });
 
-    if (budget.hasApprovedBudget && falKey) {
+    if (!spend.ok) {
+      await finalizeGenerationTicket({
+        generationId: gen.id,
+        ownerId: params.ownerId,
+        outcome: "failed",
+        errorCode: spend.code,
+        errorMessage: spend.message,
+      });
+      return {
+        ok: false as const,
+        status: spend.status,
+        code: spend.code,
+        message: spend.message,
+      };
+    }
+
+    if (spend.mode === "live") {
       try {
         if (!remoteConversationId) {
           const remoteConv = await createAgentConversation(conversationTitle);
@@ -317,6 +335,11 @@ export async function startGenerationJob(params: {
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Provider submission failed.";
+        await settleDailySpend({
+          generationId: gen.id,
+          settledUsd: 0,
+          outcome: "failed",
+        });
         await finalizeGenerationTicket({
           generationId: gen.id,
           ownerId: params.ownerId,
@@ -421,6 +444,7 @@ export async function pollAndAdvanceGeneration(
         generationId: gen.id,
         ownerId,
         outcome: "completed",
+        isSimulated: true,
       });
 
       return buildSnapshot(completed ?? gen);
@@ -523,6 +547,12 @@ export async function syncGenerationFromAgentResponse(
     }
 
     if (!existingAsset && !plain.primaryFile?.url && !plain.outputText) {
+      await settleDailySpend({
+        generationId: gen.id,
+        settledUsd:
+          plain.usage?.cost?.settled ?? plain.usage?.cost?.estimated ?? null,
+        outcome: "failed",
+      });
       const failed = await finalizeGenerationTicket({
         generationId: gen.id,
         ownerId,
@@ -533,6 +563,13 @@ export async function syncGenerationFromAgentResponse(
       });
       return buildSnapshot(failed ?? gen);
     }
+
+    await settleDailySpend({
+      generationId: gen.id,
+      settledUsd:
+        plain.usage?.cost?.settled ?? plain.usage?.cost?.estimated ?? null,
+      outcome: "completed",
+    });
 
     const completed = await finalizeGenerationTicket({
       generationId: gen.id,
@@ -553,6 +590,11 @@ export async function syncGenerationFromAgentResponse(
   }
 
   if (plain.mappedStatus === "cancelled") {
+    await settleDailySpend({
+      generationId: gen.id,
+      settledUsd: plain.usage?.cost?.settled ?? null,
+      outcome: "cancelled",
+    });
     const cancelled = await finalizeGenerationTicket({
       generationId: gen.id,
       ownerId,
@@ -562,6 +604,12 @@ export async function syncGenerationFromAgentResponse(
     });
     return buildSnapshot(cancelled ?? gen, plain.outputText || null);
   }
+
+  await settleDailySpend({
+    generationId: gen.id,
+    settledUsd: plain.usage?.cost?.settled ?? null,
+    outcome: "failed",
+  });
 
   const failed = await finalizeGenerationTicket({
     generationId: gen.id,

@@ -4,6 +4,10 @@ import {
   requireActiveSession,
 } from "../../../../../lib/auth/session.ts";
 import { respondToGenerationQuestion } from "../../../../../lib/generations/runner.ts";
+import {
+  checkRateLimit,
+  rateLimitErrorResponse,
+} from "../../../../../lib/ratelimit/limiter.ts";
 
 export async function POST(
   request: Request,
@@ -22,6 +26,11 @@ export async function POST(
       { ok: false, code: "AUTH_001", message: session.message },
       { status: 401 }
     );
+  }
+
+  const rl = await checkRateLimit("generation", session.user.id);
+  if (!rl.ok) {
+    return rateLimitErrorResponse(rl);
   }
 
   const { id } = await context.params;

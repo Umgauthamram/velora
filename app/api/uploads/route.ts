@@ -6,6 +6,10 @@ import {
 } from "../../../lib/auth/session.ts";
 import { getDb } from "../../../lib/db/index.ts";
 import { assets } from "../../../lib/db/schema.ts";
+import {
+  checkRateLimit,
+  rateLimitErrorResponse,
+} from "../../../lib/ratelimit/limiter.ts";
 import { putPrivateObject } from "../../../lib/storage/blob.ts";
 import {
   detectImageMimeFromBytes,
@@ -28,6 +32,11 @@ export async function POST(request: Request) {
       { ok: false, code: "AUTH_001", message: session.message },
       { status: session.reason === "SERVICE_UNAVAILABLE" ? 503 : 401 }
     );
+  }
+
+  const rl = await checkRateLimit("write", session.user.id);
+  if (!rl.ok) {
+    return rateLimitErrorResponse(rl);
   }
 
   let formData: FormData;

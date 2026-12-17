@@ -5,7 +5,7 @@
 - [x] Phase 31: Official fal Agent SDK integration (`@fal-ai/client@1.11.0-alpha.4`, `lib/fal/agent.ts`, runner, stream, respond, `tests/agent-sdk.test.ts`)
 - [x] Phase 32: Live generation, provider access & cost verification (`lib/fal/provider.ts`, `scripts/verify-phase32.ts`, documented `AGENT` preset & `$0` budget blockers)
 - [x] Phase 33: Real image editing, artifact reuse, & durable Upstash Blob storage (`lib/storage/durable.ts`, `/api/assets/[id]` media URL separation, 4 MB upload limit + dimension check, `ImageCompareModal` hardening)
-- [ ] Phase 34: Credit accounting, daily spending enforcement, rate limiting, & admin/provider controls
+- [x] Phase 34: Credit accounting, daily spending enforcement, rate limiting, & admin/provider controls (`lib/generations/budget.ts`, `lib/ratelimit/limiter.ts`, `/api/admin/provider`, `tests/budget.test.ts`)
 - [ ] Phase 35: Video generation & creative skills wiring
 - [ ] Phase 36: Full testing, security check, & Vercel deployment
 - [ ] Phase 37: Final documentation, write-up, landing-page accuracy, & handoff

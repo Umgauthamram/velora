@@ -248,6 +248,7 @@ export async function finalizeGenerationTicket(params: {
   generationId: string;
   ownerId: string;
   outcome: "completed" | "failed" | "cancelled";
+  isSimulated?: boolean;
   errorCode?: string;
   errorMessage?: string;
 }) {
@@ -298,7 +299,7 @@ export async function finalizeGenerationTicket(params: {
 
   if (!updatedGen) return gen;
 
-  if (params.outcome === "completed") {
+  if (params.outcome === "completed" && !params.isSimulated) {
     if (gen.mediaType === "image") {
       const [u] = await db
         .update(users)

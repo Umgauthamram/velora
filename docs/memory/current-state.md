@@ -10,8 +10,8 @@
 - **Frameworks / Libraries**: Next.js 16 (App Router), React 19, Tailwind CSS v4, pnpm, Veeshree, `@fal-ai/client@1.11.0-alpha.4` (official fal Agent SDK), Drizzle ORM (`@neondatabase/serverless`), Upstash Redis, Upstash Blob, Upstash Ratelimit, Auth.js (`next-auth@beta`), Nodemailer, Geist, Lucide, Sonner, next-themes, Vitest
 
 ## 2. Active Feature / Milestone
-- **Current Focus**: Phase 33 Complete — Real Image Editing, Artifact Reuse & Durable Media Persistence
-- **Status**: Phase 33 complete; awaiting user approval to start Phase 34 (Credit Accounting, Spending Protection and Administration)
+- **Current Focus**: Phase 34 Complete — Credit Accounting, Spending Protection & Administration
+- **Status**: Phase 34 complete; awaiting user approval to start Phase 35 (Complete Video Generation and Creative Skills)
 
 ## 3. Verified Provider Access & Blockers (Phase 32)
 - `FAL_KEY` is configured (`len=72`), `FAL_BILLING_KEY` is empty, `AI_DAILY_BUDGET_USD=0.00`, `MAX_CONCURRENT_GENERATIONS=1`.
@@ -19,11 +19,11 @@
 - Live Agent SDK generation remains blocked until `FAL_KEY` uses the **AGENT** preset and `AI_DAILY_BUDGET_USD > 0` with confirmed free eligibility or funded balance.
 
 ## 4. Recent Progress (Rolling Snapshot - Max 5)
-- Phases 28–30: Vitest (`tests/core.test.ts`), `README.md`, `docs/one-page-writeup.md` (`9e9c931`)
 - Phase 31: Integrated official fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`, `lib/fal/agent.ts`, runner, stream, respond, `tests/agent-sdk.test.ts`) (`c2ac371`)
 - Phase 32: Added `lib/fal/provider.ts` and `scripts/verify-phase32.ts`; verified `AGENT` preset & `$0` budget blockers (`c5f88e1`)
-- Phase 33: Fixed signed URL resolution for private uploaded references, separated raw storage keys from `/api/assets/[id]` browser URLs, implemented `ensureDurableAssetStorage` on project save (`lib/storage/durable.ts`), removed competing `lib/storage/r2.ts`, added dimension/corruption validation and 4 MB Vercel-safe upload limit, hardened `ImageCompareModal`
+- Phase 33: Fixed reference editing signed URLs, `/api/assets/[id]` URL separation, durable Upstash Blob save (`lib/storage/durable.ts`), 4 MB upload limit & dimension check, `ImageCompareModal` hardening (`53a7d27`)
+- Phase 34: Added integer microUSD daily spend cap (`lib/generations/budget.ts`, UTC reset), demo-mode zero-ticket/zero-budget separation, fail-closed `auth` & `generation` rate limits with `Retry-After`, and `/api/admin/provider` endpoint with cached probe & global pause toggle
 
 ## 5. Next Immediate Steps
-- [ ] Phase 34: Credit accounting, daily spending enforcement, rate limiting, and admin/provider controls (after user approval)
-- [ ] Phases 35–37: Video & skills wiring, full test/deploy, final docs & handoff
+- [ ] Phase 35: Complete video generation and creative skills wiring (after user approval)
+- [ ] Phases 36–37: Full test/deploy, final docs & handoff

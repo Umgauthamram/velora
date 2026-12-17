@@ -27,6 +27,7 @@ import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 import { GenerationProgressCard } from "./GenerationProgressCard.tsx";
 import { ImageCompareModal } from "./ImageCompareModal.tsx";
+import { SaveToProjectModal } from "./SaveToProjectModal.tsx";
 
 export interface StudioUserSummary {
   id: string;
@@ -135,6 +136,7 @@ export function StudioWorkspace({
   } | null>(null);
   const [comparingSnapshot, setComparingSnapshot] =
     useState<GenerationSnapshot | null>(null);
+  const [savingAssetId, setSavingAssetId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -474,7 +476,7 @@ export function StudioWorkspace({
           </Link>
 
           <Link
-            href="/studio?view=projects"
+            href="/projects"
             onClick={() => setMobileMenuOpen(false)}
             className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
           >
@@ -731,9 +733,16 @@ export function StudioWorkspace({
             <ThemeToggle />
             <button
               type="button"
-              onClick={() =>
-                toast.info("Project saving unlocks after your first generation.")
-              }
+              onClick={() => {
+                const latestAsset = [...messages]
+                  .reverse()
+                  .find((m) => m.generation?.asset)?.generation?.asset;
+                if (!latestAsset) {
+                  toast.info("Generate an image first before saving.");
+                  return;
+                }
+                setSavingAssetId(latestAsset.id);
+              }}
               className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs sm:text-sm font-medium hover:opacity-90 cursor-pointer"
             >
               Save
@@ -800,6 +809,7 @@ export function StudioWorkspace({
                         textareaRef.current?.focus();
                       }}
                       onCompare={(snap) => setComparingSnapshot(snap)}
+                      onSave={(assetId) => setSavingAssetId(assetId)}
                     />
                   ) : (
                     <article
@@ -846,6 +856,12 @@ export function StudioWorkspace({
             setComparingSnapshot(null);
           }}
           onClose={() => setComparingSnapshot(null)}
+        />
+      ) : null}
+      {savingAssetId ? (
+        <SaveToProjectModal
+          assetId={savingAssetId}
+          onClose={() => setSavingAssetId(null)}
         />
       ) : null}
     </div>

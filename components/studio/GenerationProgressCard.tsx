@@ -1,6 +1,6 @@
 "use client";
 
-import { Columns2, Download, Pencil, RefreshCw } from "lucide-react";
+import { BookmarkPlus, Columns2, Download, Pencil, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { StatusBadge, type StatusTone } from "../ui/StatusBadge.tsx";
@@ -24,6 +24,7 @@ export function GenerationProgressCard({
   onReconnect,
   onEdit,
   onCompare,
+  onSave,
 }: {
   snapshot: GenerationSnapshot;
   onRespond?: (
@@ -34,6 +35,7 @@ export function GenerationProgressCard({
   onReconnect?: (generationId: string) => void;
   onEdit?: (snapshot: GenerationSnapshot) => void;
   onCompare?: (snapshot: GenerationSnapshot) => void;
+  onSave?: (assetId: string) => void;
 }) {
   const [answer, setAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -190,6 +192,16 @@ export function GenerationProgressCard({
               >
                 <Columns2 size={14} aria-hidden="true" />
                 <span>Compare</span>
+              </button>
+            ) : null}
+            {onSave && snapshot.asset ? (
+              <button
+                type="button"
+                onClick={() => onSave(snapshot.asset!.id)}
+                className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)] cursor-pointer"
+              >
+                <BookmarkPlus size={14} aria-hidden="true" />
+                <span>Save</span>
               </button>
             ) : null}
             <a

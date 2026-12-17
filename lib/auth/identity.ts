@@ -113,6 +113,91 @@ export async function resolveGoogleUser(params: {
   return { ok: true, user: createdUser, isNewUser: true };
 }
 
+export async function resolveEmailOtpUser(email: string): Promise<
+  | {
+      ok: true;
+      user: typeof users.$inferSelect;
+      isNewUser: boolean;
+    }
+  | {
+      ok: false;
+      code: "ACCOUNT_LINK_REQUIRED";
+      message: string;
+    }
+> {
+  const db = getDb();
+  const normalizedEmail = normalizeEmail(email);
+
+  const [existingAccount] = await db
+    .select()
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.provider, "email_otp"),
+        eq(accounts.providerAccountId, normalizedEmail)
+      )
+    )
+    .limit(1);
+
+  if (existingAccount) {
+    const [existingUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, existingAccount.userId))
+      .limit(1);
+
+    if (existingUser) {
+      if (
+        isSuperAdminEmail(existingUser.email) &&
+        existingUser.role !== "super_admin"
+      ) {
+        const [promoted] = await db
+          .update(users)
+          .set({ role: "super_admin", updatedAt: new Date() })
+          .where(eq(users.id, existingUser.id))
+          .returning();
+        return { ok: true, user: promoted, isNewUser: false };
+      }
+
+      return { ok: true, user: existingUser, isNewUser: false };
+    }
+  }
+
+  // Never merge two existing accounts solely because emails match.
+  const [emailConflict] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  if (emailConflict) {
+    return {
+      ok: false,
+      code: "ACCOUNT_LINK_REQUIRED",
+      message:
+        "An account with this email already exists via Google. Continue with Google to sign in.",
+    };
+  }
+
+  const role = isSuperAdminEmail(normalizedEmail) ? "super_admin" : "user";
+  const [createdUser] = await db
+    .insert(users)
+    .values({
+      email: normalizedEmail,
+      displayName: null,
+      role,
+    })
+    .returning();
+
+  await db.insert(accounts).values({
+    userId: createdUser.id,
+    provider: "email_otp",
+    providerAccountId: normalizedEmail,
+  });
+
+  return { ok: true, user: createdUser, isNewUser: true };
+}
+
 export async function updateUserDisplayName(
   userId: string,
   displayName: string

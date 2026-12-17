@@ -1,6 +1,11 @@
 import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
-import { resolveGoogleUser } from "./lib/auth/identity.ts";
+import {
+  resolveEmailOtpUser,
+  resolveGoogleUser,
+} from "./lib/auth/identity.ts";
+import { verifyEmailOtp } from "./lib/auth/otp.ts";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
@@ -13,6 +18,41 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         },
       },
     }),
+    Credentials({
+      id: "email-otp",
+      name: "Email Code",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        code: { label: "Code", type: "text" },
+      },
+      async authorize(credentials) {
+        const email =
+          typeof credentials?.email === "string" ? credentials.email : "";
+        const code =
+          typeof credentials?.code === "string" ? credentials.code : "";
+
+        if (!email || !code) {
+          return null;
+        }
+
+        const verified = await verifyEmailOtp({ email, code });
+        if (!verified.ok) {
+          return null;
+        }
+
+        const resolved = await resolveEmailOtpUser(email);
+        if (!resolved.ok || resolved.user.status === "suspended") {
+          return null;
+        }
+
+        return {
+          id: resolved.user.id,
+          email: resolved.user.email,
+          name: resolved.user.displayName ?? undefined,
+          role: resolved.user.role,
+        };
+      },
+    }),
   ],
   session: {
     strategy: "jwt",
@@ -23,7 +63,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     error: "/login",
   },
   callbacks: {
-    async signIn({ account, profile }) {
+    async signIn({ account, profile, user }) {
+      if (account?.provider === "email-otp") {
+        return Boolean(user?.id);
+      }
+
       if (account?.provider !== "google") {
         return false;
       }
@@ -60,13 +104,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
       return true;
     },
-    async jwt({ token, account }) {
+    async jwt({ token, account, user }) {
       const custom = account as
         | { veloraUserId?: string; veloraRole?: string }
         | undefined;
       if (custom?.veloraUserId) {
         token.userId = custom.veloraUserId;
         token.role = custom.veloraRole ?? "user";
+      } else if (user?.id) {
+        token.userId = user.id;
+        token.role = (user as { role?: string }).role ?? "user";
       }
       return token;
     },

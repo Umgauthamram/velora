@@ -101,6 +101,7 @@ export function LoginForm({
           </div>
 
           <form action="/verify-email" method="GET" className="space-y-4">
+            <input type="hidden" name="callbackUrl" value={callbackUrl} />
             <div className="space-y-1.5">
               <label
                 htmlFor="email"

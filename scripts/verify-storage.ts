@@ -5,10 +5,9 @@ import { MissingEnvError } from "../lib/env.ts";
 import { getRedis, redisKey } from "../lib/redis/client.ts";
 import {
   deletePrivateObject,
-  getR2EndpointObjectUrl,
   getSignedDownloadUrl,
   putPrivateObject,
-} from "../lib/storage/r2.ts";
+} from "../lib/storage/blob.ts";
 
 async function verifyNeon() {
   const db = getDb();
@@ -21,7 +20,7 @@ async function verifyNeon() {
   });
 }
 
-async function verifyUpstash() {
+async function verifyUpstashRedis() {
   const redis = getRedis();
   const key = redisKey("phase05", "health", crypto.randomUUID().slice(0, 8));
   await redis.set(key, "ok", { ex: 10 });
@@ -34,7 +33,7 @@ async function verifyUpstash() {
   console.log("Upstash Redis:", { key, value, ttl });
 }
 
-async function verifyR2() {
+async function verifyUpstashBlob() {
   const objectKey = `phase05-health/${crypto.randomUUID().slice(0, 8)}.txt`;
   const payload = `velora-phase05-${Date.now()}`;
 
@@ -45,14 +44,6 @@ async function verifyR2() {
   });
 
   try {
-    const anonymousUrl = getR2EndpointObjectUrl(objectKey);
-    const anonResponse = await fetch(anonymousUrl);
-    if (anonResponse.ok) {
-      throw new Error(
-        `Anonymous R2 fetch unexpectedly succeeded with status ${anonResponse.status}`
-      );
-    }
-
     const signedUrl = await getSignedDownloadUrl({
       key: objectKey,
       expiresInSeconds: 60,
@@ -60,17 +51,16 @@ async function verifyR2() {
     const signedResponse = await fetch(signedUrl);
     if (!signedResponse.ok) {
       throw new Error(
-        `Signed R2 fetch failed with status ${signedResponse.status}`
+        `Signed Blob fetch failed with status ${signedResponse.status}`
       );
     }
     const text = await signedResponse.text();
     if (text !== payload) {
-      throw new Error("Signed R2 payload mismatch.");
+      throw new Error("Signed Blob payload mismatch.");
     }
 
-    console.log("Cloudflare R2:", {
+    console.log("Upstash Blob:", {
       objectKey,
-      anonymousStatus: anonResponse.status,
       signedStatus: signedResponse.status,
     });
   } finally {
@@ -96,8 +86,8 @@ async function runCheck(name: string, fn: () => Promise<void>) {
 async function main() {
   const results = [
     await runCheck("Neon", verifyNeon),
-    await runCheck("Upstash", verifyUpstash),
-    await runCheck("R2", verifyR2),
+    await runCheck("Upstash Redis", verifyUpstashRedis),
+    await runCheck("Upstash Blob", verifyUpstashBlob),
   ];
 
   console.log("Storage verification summary:", results);

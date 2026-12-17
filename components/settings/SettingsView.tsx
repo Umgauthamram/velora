@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, LogOut, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Laptop, LogOut, Moon, ShieldAlert, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -105,9 +105,52 @@ export function SettingsView({
     }
   }
 
-  async function handleThemePick(next: "dark" | "light" | "system") {
-    setSelectedTheme(next);
-    setTheme(next);
+  async function handleThemePick(
+    next: "dark" | "light" | "system",
+    e: React.MouseEvent<HTMLButtonElement>
+  ) {
+    const x = e.clientX || window.innerWidth / 2;
+    const y = e.clientY || window.innerHeight / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const apply = () => {
+      setSelectedTheme(next);
+      setTheme(next);
+    };
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    const docWithTransition = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (!reducedMotion && docWithTransition.startViewTransition) {
+      const transition = docWithTransition.startViewTransition(apply);
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${x}px ${y}px)`,
+                `circle(${endRadius}px at ${x}px ${y}px)`,
+              ],
+            },
+            {
+              duration: 550,
+              easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+              pseudoElement: "::view-transition-new(root)",
+            }
+          );
+        })
+        .catch(() => {});
+    } else {
+      apply();
+    }
+
     try {
       await fetch("/api/settings", {
         method: "PATCH",
@@ -289,32 +332,146 @@ export function SettingsView({
             ) : null}
 
             {activeSection === "appearance" ? (
-              <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 space-y-4 max-w-3xl">
-                <h1 className="text-lg font-medium">Appearance</h1>
-                <div className="grid sm:grid-cols-3 gap-4">
+              <section className="space-y-6 w-full">
+                <div className="space-y-1">
+                  <h1 className="text-xl font-medium">Appearance</h1>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Settings &gt; Appearance
+                  </p>
+                </div>
+
+                <div className="flex flex-col lg:flex-row gap-5 items-stretch">
                   {(
                     [
-                      ["dark", "Dark", "Deep charcoal studio surfaces"],
-                      ["light", "Light", "Warm alabaster & Ming accents"],
-                      ["system", "System", "Match your device setting"],
+                      {
+                        value: "light" as const,
+                        label: "Light theme",
+                        desc: "Warm alabaster and Ming surfaces for daytime clarity.",
+                        Icon: Sun,
+                        iconColor: "text-amber-500",
+                        previewBg: "#FAFAF9",
+                        previewHeader: "#F0EEE9",
+                        previewCard: "#FFFFFF",
+                        previewAccent: "#115E6E",
+                        previewBorder: "#E2E5E5",
+                        footerLabel: "Light default",
+                      },
+                      {
+                        value: "dark" as const,
+                        label: "Dark theme",
+                        desc: "Deep obsidian and Tiffany Blue surfaces for low-light focus.",
+                        Icon: Moon,
+                        iconColor: "text-indigo-400",
+                        previewBg: "#090B0C",
+                        previewHeader: "#0E1112",
+                        previewCard: "#15191A",
+                        previewAccent: "#00B0AB",
+                        previewBorder: "#293031",
+                        footerLabel: "Dark default",
+                      },
+                      {
+                        value: "system" as const,
+                        label: "System",
+                        desc: "Automatically follows your operating system theme.",
+                        Icon: Laptop,
+                        iconColor: "text-[var(--accent-brand)]",
+                        previewBg: "#0E1112",
+                        previewHeader: "#15191A",
+                        previewCard: "#1C2122",
+                        previewAccent: "#00B0AB",
+                        previewBorder: "#293031",
+                        footerLabel: "System sync",
+                      },
                     ] as const
-                  ).map(([value, label, desc]) => {
-                    const active = selectedTheme === value;
+                  ).map((item) => {
+                    const active = selectedTheme === item.value;
+                    const Icon = item.Icon;
                     return (
                       <button
-                        key={value}
+                        key={item.value}
                         type="button"
-                        onClick={() => void handleThemePick(value)}
-                        className={`rounded-xl border p-4 text-left space-y-1.5 cursor-pointer transition-colors ${
+                        onClick={(e) => void handleThemePick(item.value, e)}
+                        className={`rounded-2xl border p-5 text-left flex flex-col justify-between gap-4 transition-all duration-500 ease-out cursor-pointer ${
                           active
-                            ? "border-[var(--accent-brand)] bg-[var(--bg-sidebar)]"
-                            : "border-[var(--border-subtle)] hover:border-[var(--accent-brand)]/50"
+                            ? "lg:flex-[1.55] border-[var(--accent-brand)] bg-[var(--bg-card)] shadow-sm"
+                            : "lg:flex-1 border-[var(--border-subtle)] bg-[var(--bg-card)]/70 hover:border-[var(--accent-brand)]/50"
                         }`}
                       >
-                        <p className="text-sm font-medium">{label}</p>
-                        <p className="text-xs text-[var(--text-secondary)]">
-                          {desc}
-                        </p>
+                        <div className="space-y-3 w-full">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 text-sm font-medium text-[var(--text-primary)]">
+                              <Icon
+                                size={16}
+                                className={item.iconColor}
+                                aria-hidden="true"
+                              />
+                              <span>{item.label}</span>
+                            </span>
+                            {active ? (
+                              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] text-[var(--text-primary)]">
+                                Active
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <p className="text-xs text-[var(--text-secondary)]">
+                            {item.desc}
+                          </p>
+                        </div>
+
+                        <div
+                          className="w-full rounded-xl border overflow-hidden transition-all duration-500"
+                          style={{
+                            backgroundColor: item.previewBg,
+                            borderColor: item.previewBorder,
+                          }}
+                        >
+                          <div
+                            className="h-7 px-3 flex items-center gap-1.5 border-b"
+                            style={{
+                              backgroundColor: item.previewHeader,
+                              borderColor: item.previewBorder,
+                            }}
+                          >
+                            <span
+                              className="h-1.5 w-8 rounded-full opacity-40"
+                              style={{ backgroundColor: item.previewAccent }}
+                            />
+                            <span
+                              className="h-1.5 w-6 rounded-full opacity-25"
+                              style={{ backgroundColor: item.previewAccent }}
+                            />
+                          </div>
+                          <div className="p-3 space-y-2">
+                            <div
+                              className="h-14 rounded-lg border p-2.5 flex items-center justify-between"
+                              style={{
+                                backgroundColor: item.previewCard,
+                                borderColor: item.previewBorder,
+                              }}
+                            >
+                              <span
+                                className="h-2 w-16 rounded-full"
+                                style={{ backgroundColor: item.previewAccent }}
+                              />
+                              <span
+                                className="h-4 w-4 rounded"
+                                style={{ backgroundColor: item.previewAccent }}
+                              />
+                            </div>
+                          </div>
+                          <div
+                            className="px-3 py-2 text-[11px] font-medium border-t"
+                            style={{
+                              backgroundColor: item.previewHeader,
+                              borderColor: item.previewBorder,
+                              color:
+                                item.value === "light" ? "#171C1C" : "#F4F6F6",
+                            }}
+                          >
+                            {item.footerLabel}
+                          </div>
+                        </div>
                       </button>
                     );
                   })}

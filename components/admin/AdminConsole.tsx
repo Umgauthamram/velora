@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { CustomSelect } from "../ui/CustomSelect.tsx";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
@@ -385,16 +386,15 @@ export function AdminConsole({
                   onSubmit={handleGrant}
                   className="flex flex-wrap items-center gap-2"
                 >
-                  <select
+                  <CustomSelect
+                    ariaLabel="Ticket type"
                     value={grantType}
-                    onChange={(e) =>
-                      setGrantType(e.target.value as "image" | "video")
-                    }
-                    className="h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-2.5 text-xs"
-                  >
-                    <option value="image">Image tickets</option>
-                    <option value="video">Video tickets</option>
-                  </select>
+                    options={[
+                      { value: "image", label: "Image tickets" },
+                      { value: "video", label: "Video tickets" },
+                    ]}
+                    onChange={(val) => setGrantType(val)}
+                  />
                   <input
                     type="number"
                     value={grantDelta}

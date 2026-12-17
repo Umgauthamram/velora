@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import type { LoadedConversationThread } from "../../lib/conversations/history.ts";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { findSkillPreset } from "../../lib/skills/presets.ts";
+import { CustomSelect } from "../ui/CustomSelect.tsx";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
@@ -658,21 +659,14 @@ export function StudioWorkspace({
             <span>Attach</span>
           </button>
 
-          <label className="sr-only" htmlFor="studio-skill-select">
-            Select skill preset
-          </label>
-          <select
+          <CustomSelect
             id="studio-skill-select"
+            ariaLabel="Select skill preset"
             value={selectedSkill}
-            onChange={(e) => setSelectedSkill(e.target.value)}
-            className="h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-2.5 text-xs font-medium text-[var(--text-primary)] focus:outline-none"
-          >
-            {SKILLS.map((skill) => (
-              <option key={skill} value={skill}>
-                {skill}
-              </option>
-            ))}
-          </select>
+            direction={messages.length === 0 ? "down" : "up"}
+            options={SKILLS.map((skill) => ({ value: skill, label: skill }))}
+            onChange={(val) => setSelectedSkill(val)}
+          />
         </div>
 
         <button

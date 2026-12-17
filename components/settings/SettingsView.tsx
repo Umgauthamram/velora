@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Laptop, LogOut, Moon, ShieldAlert, Sun } from "lucide-react";
+import { ArrowLeft, LogOut, Moon, ShieldAlert, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -106,7 +106,7 @@ export function SettingsView({
   }
 
   async function handleThemePick(
-    next: "dark" | "light" | "system",
+    next: "dark" | "light",
     e: React.MouseEvent<HTMLButtonElement>
   ) {
     const x = e.clientX || window.innerWidth / 2;
@@ -375,19 +375,6 @@ export function SettingsView({
                         previewAccent: "#00B0AB",
                         previewBorder: "#293031",
                         footerLabel: "Dark default",
-                      },
-                      {
-                        value: "system" as const,
-                        label: "System",
-                        desc: "Automatically follows your operating system theme.",
-                        Icon: Laptop,
-                        iconColor: "text-[var(--accent-brand)]",
-                        previewBg: "#0E1112",
-                        previewHeader: "#15191A",
-                        previewCard: "#1C2122",
-                        previewAccent: "#00B0AB",
-                        previewBorder: "#293031",
-                        footerLabel: "System sync",
                       },
                     ] as const
                   ).map((item) => {

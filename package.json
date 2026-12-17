@@ -11,7 +11,8 @@
   "dependencies": {
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "veeshree": "^1.0.0-rc.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

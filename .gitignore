@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Veeshree local config & search cache
+/.vee/config.json
+/.vee/index.json

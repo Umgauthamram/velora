@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 export function VerifyEmailForm({
@@ -118,7 +117,6 @@ export function VerifyEmailForm({
           <span>Velora</span>
         </Link>
         <div className="flex items-center gap-3">
-          <ThemeToggle />
           <Link
             href={`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`}
             className="text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"

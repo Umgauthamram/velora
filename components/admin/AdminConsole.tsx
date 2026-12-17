@@ -7,7 +7,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { CustomSelect } from "../ui/CustomSelect.tsx";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
-import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 interface OverviewData {
@@ -193,7 +192,6 @@ export function AdminConsole({
         </div>
         <div className="flex items-center gap-3">
           <StatusBadge tone="neutral" label={actorRole} />
-          <ThemeToggle />
         </div>
       </header>
 

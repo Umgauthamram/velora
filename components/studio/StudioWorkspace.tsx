@@ -24,7 +24,6 @@ import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { findSkillPreset } from "../../lib/skills/presets.ts";
 import { CustomSelect } from "../ui/CustomSelect.tsx";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
-import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 import { GenerationProgressCard } from "./GenerationProgressCard.tsx";
 import { ImageCompareModal } from "./ImageCompareModal.tsx";
@@ -745,7 +744,6 @@ export function StudioWorkspace({
                 }`}
               />
             </span>
-            <ThemeToggle />
             <button
               type="button"
               onClick={() => {

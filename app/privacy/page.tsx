@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ThemeToggle } from "../../components/ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../../components/ui/VeloraLogo.tsx";
 
 export default function PrivacyPage() {
@@ -13,7 +12,6 @@ export default function PrivacyPage() {
           <VeloraLogo size={24} />
           <span>Velora</span>
         </Link>
-        <ThemeToggle />
       </header>
 
       <main className="flex-1 max-w-3xl mx-auto w-full px-6 py-12 space-y-6">

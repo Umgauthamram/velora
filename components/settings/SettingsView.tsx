@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
-import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 type SettingsSection = "profile" | "appearance" | "allowance" | "security";
@@ -162,7 +161,6 @@ export function SettingsView({
         </div>
 
         <div className="flex items-center gap-3">
-          <ThemeToggle />
           <button
             type="button"
             onClick={() => void handleLogout()}

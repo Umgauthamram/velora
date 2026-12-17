@@ -4,7 +4,6 @@ import { Download, FolderPlus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 export interface ProjectSummary {
@@ -166,7 +165,6 @@ export function ProjectsGallery({
           </Link>
           <span>Projects</span>
         </div>
-        <ThemeToggle />
       </header>
 
       <main className="flex-1 w-full px-6 py-8 space-y-8">

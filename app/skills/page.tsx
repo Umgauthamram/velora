@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SkillsSkeleton } from "../../components/ui/PageSkeletons.tsx";
 import { StatusBadge } from "../../components/ui/StatusBadge.tsx";
-import { ThemeToggle } from "../../components/ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../../components/ui/VeloraLogo.tsx";
 import { requireActiveSession } from "../../lib/auth/session.ts";
 import { SKILL_PRESETS } from "../../lib/skills/presets.ts";
@@ -29,7 +28,6 @@ async function SkillsGate() {
           </Link>
           <span>Skills</span>
         </div>
-        <ThemeToggle />
       </header>
 
       <main className="flex-1 w-full px-6 py-8 space-y-6">

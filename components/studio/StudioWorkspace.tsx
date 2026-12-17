@@ -2,7 +2,6 @@
 
 import {
   FolderKanban,
-  LogOut,
   Menu,
   MessageSquare,
   PanelLeftClose,
@@ -422,16 +421,14 @@ export function StudioWorkspace({
     }
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
-  }
-
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)]">
+    <div
+      className={`flex flex-col h-full bg-[var(--bg-sidebar)]/85 backdrop-blur-md transition-all duration-300 ease-out ${
+        sidebarCollapsed ? "rounded-none" : "rounded-2xl"
+      }`}
+    >
       <div
-        className={`h-[60px] px-3.5 flex items-center border-b border-[var(--border-subtle)] ${
+        className={`h-[60px] px-3.5 flex items-center ${
           sidebarCollapsed ? "justify-center" : "justify-between"
         }`}
       >
@@ -537,7 +534,7 @@ export function StudioWorkspace({
       </div>
 
       {!sidebarCollapsed ? (
-        <div className="flex-1 overflow-y-auto px-3 pt-3 border-t border-[var(--border-subtle)]">
+        <div className="flex-1 overflow-y-auto px-3 pt-3 pb-4">
           <p className="px-2 pb-2 text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)]">
             Recent
           </p>
@@ -569,23 +566,6 @@ export function StudioWorkspace({
       ) : (
         <div className="flex-1" />
       )}
-
-      <div className="p-3 border-t border-[var(--border-subtle)] space-y-2">
-        {!sidebarCollapsed ? (
-          <div className="px-1 text-xs text-[var(--text-secondary)] truncate">
-            {user.displayName ?? user.email}
-          </div>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => void handleLogout()}
-          aria-label="Sign out"
-          className="w-full h-9 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <LogOut size={16} aria-hidden="true" />
-          {!sidebarCollapsed ? <span>Sign out</span> : null}
-        </button>
-      </div>
     </div>
   );
 
@@ -695,10 +675,19 @@ export function StudioWorkspace({
   );
 
   return (
-    <div className="h-dvh flex bg-[var(--bg-workspace)] text-[var(--text-primary)] overflow-hidden">
+    <div className="relative h-dvh flex bg-[var(--bg-workspace)] text-[var(--text-primary)] overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-70 dark:opacity-45"
+        style={{
+          background:
+            "radial-gradient(circle at 85% 80%, rgba(56, 189, 248, 0.22), transparent 52%), radial-gradient(circle at 18% 15%, rgba(0, 176, 171, 0.16), transparent 48%)",
+        }}
+      />
+
       <aside
-        className={`hidden md:block shrink-0 transition-[width] duration-200 ${
-          sidebarCollapsed ? "w-16" : "w-[240px]"
+        className={`relative z-10 hidden md:block shrink-0 transition-all duration-300 ease-out ${
+          sidebarCollapsed ? "w-16 p-0" : "w-[252px] p-3 pr-0"
         }`}
       >
         {sidebarContent}
@@ -716,8 +705,8 @@ export function StudioWorkspace({
         </div>
       ) : null}
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-[60px] shrink-0 border-b border-[var(--border-subtle)] px-4 sm:px-6 flex items-center justify-between gap-3 bg-[var(--bg-workspace)]">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0">
+        <header className="h-[60px] shrink-0 px-4 sm:px-6 flex items-center justify-between gap-3 bg-transparent">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -869,7 +858,7 @@ export function StudioWorkspace({
               </div>
             </main>
 
-            <footer className="shrink-0 border-t border-[var(--border-subtle)] px-4 sm:px-6 py-3 bg-[var(--bg-workspace)]">
+            <footer className="shrink-0 px-4 sm:px-6 py-3 bg-transparent">
               {composerBox}
             </footer>
           </>

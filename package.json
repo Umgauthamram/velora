@@ -31,6 +31,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sonner": "^2.0.8",
+    "three": "^0.187.0",
     "veeshree": "^1.0.0-rc.1"
   },
   "devDependencies": {
@@ -39,6 +40,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",

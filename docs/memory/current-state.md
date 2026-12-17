@@ -17,7 +17,8 @@
 - Phases 20–21: Added `lib/skills/presets.ts`, `/skills`, `?skill=` Studio prefill, and budget-gated `Animate` action (`f83c069`)
 - Phases 22–23: Added `/admin` console, user management, and `credit_ledger` (`bfd09ba`)
 - Phases 24–27: Added `@upstash/ratelimit`, provider status card in `/admin`, `app/not-found.tsx`, and `app/error.tsx` (`48fb948`)
-- Phases 28–30: Added Vitest (`tests/core.test.ts`), updated `README.md`, and created `docs/one-page-writeup.md`
+- Phases 28–30: Added Vitest (`tests/core.test.ts`), updated `README.md`, and created `docs/one-page-writeup.md` (`9e9c931`)
+- Landing Redesign: Implemented Auros-inspired deep-teal landing page with Three.js GLSL particle sphere & V formation, kinetic typography, interactive Studio walkthrough, comparison slider, skills selector, gallery, projects showcase, and FAQ
 
 ## 4. Next Immediate Steps
 - [ ] Push `main` to GitHub and verify live Vercel deployment (`https://veloradotai.vercel.app`)

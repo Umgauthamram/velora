@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { LoadedConversationThread } from "../../lib/conversations/history.ts";
@@ -104,6 +104,7 @@ export function StudioWorkspace({
   recentConversations: StudioConversationSummary[];
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const initialPreset = initialSkillId
     ? findSkillPreset(initialSkillId)
     : undefined;
@@ -473,21 +474,16 @@ export function StudioWorkspace({
         </button>
       </div>
 
-      <div className="p-2.5 space-y-1">
-        <button
-          type="button"
-          onClick={handleNewChat}
-          className="w-full h-10 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-sm font-medium flex items-center gap-2.5 hover:opacity-90 transition-opacity cursor-pointer"
-        >
-          <Plus size={18} aria-hidden="true" />
-          {!sidebarCollapsed ? <span>New chat</span> : null}
-        </button>
-
-        <nav aria-label="Studio navigation" className="pt-2 space-y-1">
+      <div className="px-2.5 pt-1 pb-2 space-y-1">
+        <nav aria-label="Studio navigation" className="space-y-1">
           <Link
             href="/studio"
             onClick={() => setMobileMenuOpen(false)}
-            className="h-10 px-3 rounded-lg bg-[var(--bg-card)] text-[var(--text-primary)] text-sm font-medium flex items-center gap-2.5"
+            className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
+              pathname === "/studio"
+                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+            }`}
           >
             <Sparkles size={18} aria-hidden="true" />
             {!sidebarCollapsed ? <span>Studio</span> : null}
@@ -496,7 +492,11 @@ export function StudioWorkspace({
           <Link
             href="/projects"
             onClick={() => setMobileMenuOpen(false)}
-            className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
+            className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
+              pathname.startsWith("/projects")
+                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+            }`}
           >
             <FolderKanban size={18} aria-hidden="true" />
             {!sidebarCollapsed ? <span>Projects</span> : null}
@@ -505,7 +505,11 @@ export function StudioWorkspace({
           <Link
             href="/skills"
             onClick={() => setMobileMenuOpen(false)}
-            className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
+            className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
+              pathname.startsWith("/skills")
+                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+            }`}
           >
             <Wand2 size={18} aria-hidden="true" />
             {!sidebarCollapsed ? <span>Skills</span> : null}
@@ -514,7 +518,11 @@ export function StudioWorkspace({
           <Link
             href="/settings"
             onClick={() => setMobileMenuOpen(false)}
-            className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
+            className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
+              pathname.startsWith("/settings")
+                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+            }`}
           >
             <Settings size={18} aria-hidden="true" />
             {!sidebarCollapsed ? <span>Settings</span> : null}
@@ -524,7 +532,11 @@ export function StudioWorkspace({
             <Link
               href="/admin"
               onClick={() => setMobileMenuOpen(false)}
-              className="h-10 px-3 rounded-lg text-[var(--accent-brand)] hover:bg-[var(--bg-card)] text-sm font-medium flex items-center gap-2.5 transition-colors"
+              className={`h-10 px-3.5 rounded-full text-sm font-medium flex items-center gap-2.5 transition-colors ${
+                pathname.startsWith("/admin")
+                  ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--accent-brand)]"
+                  : "text-[var(--accent-brand)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+              }`}
             >
               <Shield size={18} aria-hidden="true" />
               {!sidebarCollapsed ? <span>Admin</span> : null}
@@ -534,37 +546,64 @@ export function StudioWorkspace({
       </div>
 
       {!sidebarCollapsed ? (
-        <div className="flex-1 overflow-y-auto px-3 pt-3 pb-4">
-          <p className="px-2 pb-2 text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)]">
-            Recent
-          </p>
+        <div className="flex-1 overflow-y-auto px-3 pt-3 pb-4 space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <p className="text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)]">
+              Recent
+            </p>
+            <button
+              type="button"
+              onClick={handleNewChat}
+              className="h-8 px-3 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <Plus size={14} aria-hidden="true" />
+              <span>New chat</span>
+            </button>
+          </div>
           {recentConversations.length === 0 ? (
             <p className="px-2 text-xs text-[var(--text-secondary)]">
               No recent chats yet.
             </p>
           ) : (
             <ul className="space-y-1">
-              {recentConversations.map((conv) => (
-                <li key={conv.id}>
-                  <button
-                    type="button"
-                    onClick={() => void handleLoadConversation(conv.id)}
-                    className="w-full h-9 px-2 rounded-lg text-left text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] flex items-center gap-2 truncate cursor-pointer"
-                  >
-                    <MessageSquare
-                      size={14}
-                      className="shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{conv.title}</span>
-                  </button>
-                </li>
-              ))}
+              {recentConversations.map((conv) => {
+                const isActiveChat = activeConversationId === conv.id;
+                return (
+                  <li key={conv.id}>
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadConversation(conv.id)}
+                      className={`w-full h-9 px-3 rounded-full text-left text-xs flex items-center gap-2 truncate cursor-pointer transition-colors ${
+                        isActiveChat
+                          ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+                      }`}
+                    >
+                      <MessageSquare
+                        size={14}
+                        className="shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{conv.title}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
       ) : (
-        <div className="flex-1" />
+        <div className="flex-1 flex flex-col items-center pt-2">
+          <button
+            type="button"
+            aria-label="New chat"
+            title="New chat"
+            onClick={handleNewChat}
+            className="h-10 w-10 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <Plus size={18} aria-hidden="true" />
+          </button>
+        </div>
       )}
     </div>
   );

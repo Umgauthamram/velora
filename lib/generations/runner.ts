@@ -1,6 +1,7 @@
 import { fal } from "@fal-ai/client";
 import { and, eq } from "drizzle-orm";
 import crypto from "node:crypto";
+import { deriveConversationTitle } from "../conversations/title.ts";
 import { getDb } from "../db/index.ts";
 import {
   getOwnedAsset,
@@ -183,7 +184,7 @@ export async function startGenerationJob(params: {
       .insert(conversations)
       .values({
         ownerId: params.ownerId,
-        title: trimmedPrompt.slice(0, 48),
+        title: deriveConversationTitle(trimmedPrompt),
       })
       .returning();
     conversationId = createdConv.id;

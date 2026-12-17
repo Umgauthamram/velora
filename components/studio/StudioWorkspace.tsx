@@ -19,6 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { LoadedConversationThread } from "../../lib/conversations/history.ts";
+import { deriveConversationTitle } from "../../lib/conversations/title.ts";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { findSkillPreset } from "../../lib/skills/presets.ts";
 import { CustomSelect } from "../ui/CustomSelect.tsx";
@@ -111,7 +112,7 @@ export function StudioWorkspace({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [chatTitle, setChatTitle] = useState(
-    initialConversation?.title ?? "Untitled Studio"
+    initialConversation?.title ?? ""
   );
   const [activeConversationId, setActiveConversationId] = useState<
     string | undefined
@@ -183,7 +184,7 @@ export function StudioWorkspace({
     activeStreamRef.current = null;
     setActiveConversationId(undefined);
     setMessages([]);
-    setChatTitle("Untitled Studio");
+    setChatTitle("");
     setDraft("");
     setAttachment(null);
     setMobileMenuOpen(false);
@@ -407,8 +408,8 @@ export function StudioWorkspace({
       };
 
       setMessages((prev) => [...prev, userMessage, progressMessage]);
-      if (chatTitle === "Untitled Studio") {
-        setChatTitle(trimmed.slice(0, 42));
+      if (!chatTitle) {
+        setChatTitle(deriveConversationTitle(trimmed));
       }
       setDraft("");
       setAttachment(null);
@@ -755,9 +756,11 @@ export function StudioWorkspace({
             >
               <Menu size={18} aria-hidden="true" />
             </button>
-            <h1 className="text-sm sm:text-base font-medium truncate">
-              {chatTitle}
-            </h1>
+            {chatTitle ? (
+              <h1 className="text-sm sm:text-base font-medium truncate">
+                {chatTitle}
+              </h1>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -772,22 +775,6 @@ export function StudioWorkspace({
                 }`}
               />
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                const latestAsset = [...messages]
-                  .reverse()
-                  .find((m) => m.generation?.asset)?.generation?.asset;
-                if (!latestAsset) {
-                  toast.info("Generate an image first before saving.");
-                  return;
-                }
-                setSavingAssetId(latestAsset.id);
-              }}
-              className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs sm:text-sm font-medium hover:opacity-90 cursor-pointer"
-            >
-              Save
-            </button>
           </div>
         </header>
 

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { VeloraLogo } from "./LoginForm.tsx";
+import { ThemeToggle } from "../ui/ThemeToggle.tsx";
+import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 export function VerifyEmailForm({
   email,
@@ -107,37 +108,40 @@ export function VerifyEmailForm({
   }
 
   return (
-    <div className="min-h-screen bg-[#090B0C] text-[#F4F6F6] flex flex-col">
-      <header className="h-15 border-b border-[#293031] px-6 flex items-center justify-between">
+    <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
+      <header className="h-15 border-b border-[var(--border-subtle)] px-6 flex items-center justify-between">
         <Link
           href="/"
-          className="flex items-center gap-2.5 text-[#F4F6F6] font-medium tracking-tight"
+          className="flex items-center gap-2.5 text-[var(--text-primary)] font-medium tracking-tight"
         >
           <VeloraLogo size={24} />
           <span>Velora</span>
         </Link>
-        <Link
-          href={`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-          className="text-sm text-[#A3ADAE] hover:text-[#F4F6F6] transition-colors"
-        >
-          Change email
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link
+            href={`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+            className="text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+          >
+            Change email
+          </Link>
+        </div>
       </header>
 
       <main className="flex-1 flex items-center justify-center px-6 py-10">
-        <section className="w-full max-w-md bg-[#15191A] border border-[#293031] rounded-xl p-6 sm:p-8 space-y-6">
+        <section className="w-full max-w-md bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-xl p-6 sm:p-8 space-y-6">
           <div className="space-y-2">
-            <h1 className="text-2xl font-medium tracking-tight text-[#F4F6F6]">
+            <h1 className="text-2xl font-medium tracking-tight text-[var(--text-primary)]">
               Check your email
             </h1>
-            <p className="text-sm text-[#A3ADAE]">
+            <p className="text-sm text-[var(--text-secondary)]">
               Enter the 6-digit code sent to{" "}
-              <span className="text-[#F4F6F6] font-medium">{email}</span>.
+              <span className="text-[var(--text-primary)] font-medium">{email}</span>.
             </p>
           </div>
 
           {statusMessage && !errorMessage ? (
-            <div className="rounded-lg border border-emerald-800/70 bg-emerald-950/60 px-4 py-3 text-sm text-emerald-200">
+            <div className="rounded-lg border border-emerald-300 dark:border-emerald-800/70 bg-emerald-100 dark:bg-emerald-950/60 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
               {statusMessage}
             </div>
           ) : null}
@@ -145,7 +149,7 @@ export function VerifyEmailForm({
           {errorMessage ? (
             <div
               role="alert"
-              className="rounded-lg border border-red-800/70 bg-red-950/60 px-4 py-3 text-sm text-red-200"
+              className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-100 dark:bg-red-950/60 px-4 py-3 text-sm text-red-700 dark:text-red-300"
             >
               {errorMessage}
             </div>
@@ -155,7 +159,7 @@ export function VerifyEmailForm({
             <div className="space-y-1.5">
               <label
                 htmlFor="otp-code"
-                className="block text-sm font-medium text-[#F4F6F6]"
+                className="block text-sm font-medium text-[var(--text-primary)]"
               >
                 6-digit code
               </label>
@@ -181,25 +185,25 @@ export function VerifyEmailForm({
                   }
                 }}
                 placeholder="123456"
-                className="w-full h-11 rounded-lg bg-[#0E1112] border border-[#293031] px-3.5 text-base tracking-[0.35em] text-center text-[#F4F6F6] placeholder:text-[#A3ADAE]/50 focus:outline-none focus:border-[#00B0AB]"
+                className="w-full h-11 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-3.5 text-base tracking-[0.35em] text-center text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:outline-none focus:border-[var(--accent-brand)]"
               />
             </div>
 
             <button
               type="submit"
               disabled={verifying || code.length !== 6}
-              className="w-full h-10 rounded-lg bg-[#00B0AB] text-[#090B0C] font-medium text-sm hover:bg-[#00c4be] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="w-full h-10 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-medium text-sm hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer"
             >
               {verifying ? "Verifying..." : "Verify code"}
             </button>
           </form>
 
-          <div className="flex items-center justify-between pt-2 border-t border-[#293031] text-sm">
+          <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] text-sm">
             <button
               type="button"
               onClick={() => void sendCode()}
               disabled={sending || cooldown > 0}
-              className="text-[#00B0AB] hover:underline disabled:text-[#A3ADAE] disabled:no-underline disabled:cursor-not-allowed cursor-pointer"
+              className="text-[var(--accent-brand)] hover:underline disabled:text-[var(--text-secondary)] disabled:no-underline disabled:cursor-not-allowed cursor-pointer"
             >
               {cooldown > 0
                 ? `Resend in ${cooldown}s`
@@ -210,7 +214,7 @@ export function VerifyEmailForm({
 
             <Link
               href={`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-              className="text-[#A3ADAE] hover:text-[#F4F6F6] transition-colors"
+              className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
             >
               Use Google instead
             </Link>

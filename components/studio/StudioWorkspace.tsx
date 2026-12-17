@@ -424,7 +424,7 @@ export function StudioWorkspace({
 
   const sidebarContent = (
     <div
-      className={`flex flex-col h-full bg-[var(--bg-sidebar)]/85 backdrop-blur-md transition-all duration-300 ease-out ${
+      className={`flex flex-col h-full bg-[#E5E7EB]/95 dark:bg-[#1B1F22]/95 shadow-xl backdrop-blur-md transition-all duration-300 ease-out ${
         sidebarCollapsed ? "rounded-none" : "rounded-2xl"
       }`}
     >

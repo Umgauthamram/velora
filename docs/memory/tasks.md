@@ -5,8 +5,9 @@
 - [x] Phase 02: Checked fal.ai API key (`API` preset); confirmed free dashboard allowance does not cover API/SDK calls (`403 Exhausted balance`)
 - [x] Phase 03: Bootstrap Next.js (strict TS), pnpm, Prettier, `.env.example`, README, and Veeshree memory
 - [x] Phase 04: Built isolated `lib/fal/client.ts` + `scripts/prove-fal.ts`; live generation labeled **unverified** pending fal.ai credit top-up
-- [x] Phase 05: Wired Neon (pooled + direct Drizzle), Upstash Redis, and Cloudflare R2 private storage + `scripts/verify-storage.ts` (live check pending `.env.local` credentials)
-- [ ] Phase 06–09: Ownership schema, Google OAuth + Gmail OTP auth, and Redis-backed session protection
+- [x] Phase 05: Wired Neon (verified live), Upstash Redis (needs `https://` REST URL), and Cloudflare R2 (pending credentials)
+- [x] Phase 06: Defined ownership schema, pushed to Neon, and verified cross-user isolation (`scripts/verify-ownership.ts`)
+- [ ] Phase 07–09: Google OAuth + Gmail OTP auth, and Redis-backed session protection
 
 ## Backlog
 - [ ] Phase 10–16: Visual design system, Landing/Auth UI, Studio workspace, ticket reservations, live progress, history/recovery

@@ -9,15 +9,15 @@
 - **Frameworks / Libraries**: Next.js 16 (App Router), React 19, Tailwind CSS v4, pnpm, Veeshree, `@fal-ai/client`, Drizzle ORM (`@neondatabase/serverless`), Upstash Redis, AWS S3 SDK (Cloudflare R2)
 
 ## 2. Active Feature / Milestone
-- **Current Focus**: Phase 05 complete (Neon, Upstash Redis, and Cloudflare R2 server modules + verification script wired; live storage test pending `.env.local` credentials)
-- **Status**: Ready for Phase 06 (Ownership database schema)
+- **Current Focus**: Phase 06 complete (Neon schema pushed & ownership isolation verified)
+- **Status**: Ready for Phase 07 (Google OAuth login)
 
 ## 3. Recent Progress (Rolling Snapshot - Max 5)
-- Phase 03: Switched to `pnpm`, configured Prettier, `.env.example`, `README.md`, and Veeshree memory (`966b432`)
 - Phase 04: Added isolated `lib/fal/client.ts` + `scripts/prove-fal.ts`; live fal generation blocked by `403 Exhausted balance` (`ef01ccf`)
-- Phase 05: Installed Drizzle/Neon/Upstash/R2 SDKs and built `lib/env.ts`, `lib/db/index.ts`, `lib/redis/client.ts`, `lib/storage/r2.ts`, `drizzle.config.ts`, and `scripts/verify-storage.ts`
+- Phase 05: Added Neon Drizzle, Upstash Redis, and Cloudflare R2 modules (`dab75d3`); Neon live connection verified (`pooledRows: 1, directRows: 1`)
+- Phase 06: Defined 10-table ownership schema in `lib/db/schema.ts` + owner-scoped helpers in `lib/db/ownership.ts`, pushed to Neon, and verified cross-user isolation
 
 ## 4. Next Immediate Steps
-- [ ] Phase 06: Define ownership Drizzle schema (`users`, `accounts`, `conversations`, `messages`, `generations`, `assets`, `projects`, `credit_ledger`)
-- [ ] Populate Neon, Upstash, and R2 credentials in `.env.local` and run `node --env-file=.env.local --experimental-strip-types scripts/verify-storage.ts`
-- [ ] Phase 07–09: Google OAuth + Gmail OTP auth and Redis-backed session protection
+- [ ] Fix `UPSTASH_REDIS_REST_URL` in `.env.local` (use `https://...` REST URL) & add Cloudflare R2 keys when ready
+- [ ] Phase 07: Google OAuth sign-in with Auth.js
+- [ ] Phase 08–09: Gmail OTP delivery and Redis-backed session revocation

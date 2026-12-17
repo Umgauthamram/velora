@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { signIn } from "../../auth.ts";
 import { VerifyEmailForm } from "../../components/auth/VerifyEmailForm.tsx";
 
@@ -23,7 +24,7 @@ async function verifyCodeAction(
   }
 }
 
-export default async function VerifyEmailPage({
+async function VerifyEmailContent({
   searchParams,
 }: {
   searchParams: Promise<{ email?: string; callbackUrl?: string }>;
@@ -41,5 +42,23 @@ export default async function VerifyEmailPage({
       callbackUrl={params.callbackUrl ?? "/studio"}
       verifyAction={verifyCodeAction}
     />
+  );
+}
+
+export default function VerifyEmailPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ email?: string; callbackUrl?: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#090B0C] text-[#A3ADAE] flex items-center justify-center text-sm">
+          Loading verification...
+        </div>
+      }
+    >
+      <VerifyEmailContent searchParams={searchParams} />
+    </Suspense>
   );
 }

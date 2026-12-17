@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { signIn } from "../../auth.ts";
 import { LoginForm } from "../../components/auth/LoginForm.tsx";
 
@@ -11,7 +12,7 @@ async function continueWithGoogle(formData: FormData) {
   await signIn("google", { redirectTo: callbackUrl });
 }
 
-export default async function SignupPage({
+async function SignupContent({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; callbackUrl?: string }>;
@@ -24,5 +25,23 @@ export default async function SignupPage({
       callbackUrl={params.callbackUrl ?? "/studio"}
       googleAction={continueWithGoogle}
     />
+  );
+}
+
+export default function SignupPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; callbackUrl?: string }>;
+}) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#090B0C] text-[#A3ADAE] flex items-center justify-center text-sm">
+          Loading sign-up...
+        </div>
+      }
+    >
+      <SignupContent searchParams={searchParams} />
+    </Suspense>
   );
 }

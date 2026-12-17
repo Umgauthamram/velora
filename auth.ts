@@ -10,7 +10,7 @@ import {
   createRedisSession,
   revokeRedisSession,
   SESSION_TTL_SECONDS,
-} from "./lib/auth/session.ts";
+} from "./lib/auth/session-store.ts";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [

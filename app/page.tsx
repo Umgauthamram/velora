@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { auth } from "../auth.ts";
 import { LandingHero } from "../components/landing/LandingHero.tsx";
@@ -16,6 +17,7 @@ import {
 } from "../components/landing/LandingSections.tsx";
 
 async function LandingShell() {
+  await connection();
   const session = await auth();
   const isSignedIn = Boolean(session?.user);
 

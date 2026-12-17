@@ -26,6 +26,7 @@ import { StatusBadge } from "../ui/StatusBadge.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 import { GenerationProgressCard } from "./GenerationProgressCard.tsx";
+import { ImageCompareModal } from "./ImageCompareModal.tsx";
 
 export interface StudioUserSummary {
   id: string;
@@ -128,6 +129,12 @@ export function StudioWorkspace({
     assetId?: string;
     uploading?: boolean;
   } | null>(null);
+  const [editingSource, setEditingSource] = useState<{
+    assetId: string;
+    previewUrl: string;
+  } | null>(null);
+  const [comparingSnapshot, setComparingSnapshot] =
+    useState<GenerationSnapshot | null>(null);
   const [sending, setSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -350,6 +357,7 @@ export function StudioWorkspace({
           conversationId: activeConversationId,
           clientSubmissionId: submissionId,
           mediaType: "image",
+          sourceAssetId: editingSource?.assetId,
         }),
       });
 
@@ -395,6 +403,7 @@ export function StudioWorkspace({
       }
       setDraft("");
       setAttachment(null);
+      setEditingSource(null);
       subscribeToGeneration(data.snapshot.id);
     } catch {
       // Preserve draft and attachment if submission fails.
@@ -559,6 +568,28 @@ export function StudioWorkspace({
 
   const composerBox = (
     <div className="w-full max-w-[800px] mx-auto rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 sm:p-4 space-y-3">
+      {editingSource ? (
+        <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--accent-brand)]/50 bg-[var(--bg-sidebar)] px-2.5 py-1.5 text-xs">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={editingSource.previewUrl}
+            alt="Image selected for editing"
+            className="h-8 w-8 rounded object-cover"
+          />
+          <span className="text-[var(--text-primary)] font-medium">
+            Editing selected image
+          </span>
+          <button
+            type="button"
+            aria-label="Cancel image edit"
+            onClick={() => setEditingSource(null)}
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
       {attachment ? (
         <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-2.5 py-1.5 text-xs">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -758,6 +789,17 @@ export function StudioWorkspace({
                       snapshot={msg.generation}
                       onRespond={handleRespondToQuestion}
                       onReconnect={subscribeToGeneration}
+                      onEdit={(snap) => {
+                        if (!snap.asset) return;
+                        setEditingSource({
+                          assetId: snap.asset.id,
+                          previewUrl: snap.asset.previewUrl,
+                        });
+                        setDraft("Make the lighting warmer and keep the subject consistent.");
+                        setSelectedSkill("Warm Lighting");
+                        textareaRef.current?.focus();
+                      }}
+                      onCompare={(snap) => setComparingSnapshot(snap)}
                     />
                   ) : (
                     <article
@@ -790,6 +832,22 @@ export function StudioWorkspace({
           </>
         )}
       </div>
+      {comparingSnapshot?.asset?.sourcePreviewUrl ? (
+        <ImageCompareModal
+          originalUrl={comparingSnapshot.asset.sourcePreviewUrl}
+          refinedUrl={comparingSnapshot.asset.previewUrl}
+          prompt={comparingSnapshot.prompt}
+          onKeepChoice={(choice) => {
+            toast.success(
+              choice === "original"
+                ? "Kept original version."
+                : "Kept refined version."
+            );
+            setComparingSnapshot(null);
+          }}
+          onClose={() => setComparingSnapshot(null)}
+        />
+      ) : null}
     </div>
   );
 }

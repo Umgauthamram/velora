@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, RefreshCw } from "lucide-react";
+import { Columns2, Download, Pencil, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { StatusBadge, type StatusTone } from "../ui/StatusBadge.tsx";
@@ -22,6 +22,8 @@ export function GenerationProgressCard({
   snapshot,
   onRespond,
   onReconnect,
+  onEdit,
+  onCompare,
 }: {
   snapshot: GenerationSnapshot;
   onRespond?: (
@@ -30,6 +32,8 @@ export function GenerationProgressCard({
     answer?: string
   ) => Promise<void>;
   onReconnect?: (generationId: string) => void;
+  onEdit?: (snapshot: GenerationSnapshot) => void;
+  onCompare?: (snapshot: GenerationSnapshot) => void;
 }) {
   const [answer, setAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -167,7 +171,27 @@ export function GenerationProgressCard({
               className="w-full max-h-[420px] object-contain"
             />
           </div>
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {onEdit ? (
+              <button
+                type="button"
+                onClick={() => onEdit(snapshot)}
+                className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)] cursor-pointer"
+              >
+                <Pencil size={14} aria-hidden="true" />
+                <span>Edit</span>
+              </button>
+            ) : null}
+            {snapshot.asset.sourcePreviewUrl && onCompare ? (
+              <button
+                type="button"
+                onClick={() => onCompare(snapshot)}
+                className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)] cursor-pointer"
+              >
+                <Columns2 size={14} aria-hidden="true" />
+                <span>Compare</span>
+              </button>
+            ) : null}
             <a
               href={snapshot.asset.previewUrl}
               download={`velora-${snapshot.id.slice(0, 8)}.png`}

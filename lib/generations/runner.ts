@@ -2,7 +2,11 @@ import { fal } from "@fal-ai/client";
 import { and, eq } from "drizzle-orm";
 import crypto from "node:crypto";
 import { getDb } from "../db/index.ts";
-import { getOwnedConversation, getOwnedGeneration } from "../db/ownership.ts";
+import {
+  getOwnedAsset,
+  getOwnedConversation,
+  getOwnedGeneration,
+} from "../db/ownership.ts";
 import { assets, conversations, generations, messages } from "../db/schema.ts";
 import { DEFAULT_IMAGE_MODEL } from "../fal/client.ts";
 import {
@@ -37,25 +41,36 @@ export interface GenerationSnapshot {
     id: string;
     mimeType: string;
     previewUrl: string;
+    sourceAssetId: string | null;
+    sourcePreviewUrl: string | null;
   } | null;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
 }
 
-function buildSimulatedPreviewDataUrl(prompt: string): string {
+function buildSimulatedPreviewDataUrl(
+  prompt: string,
+  isEdit = false
+): string {
   const safeText = prompt
     .slice(0, 72)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
+  const bg = isEdit ? "#1C2122" : "#0E1112";
+  const accent = isEdit ? "#F59E0B" : "#00B0AB";
+  const title = isEdit
+    ? "Velora Demo Edit (Refined Variant)"
+    : "Velora Demo Render (Unfunded fal Account)";
+
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
-  <rect width="800" height="600" fill="#0E1112"/>
-  <rect x="24" y="24" width="752" height="552" rx="16" fill="#15191A" stroke="#293031"/>
-  <polygon points="364,175 392,175 404,230 392,250" fill="#00B0AB"/>
+  <rect width="800" height="600" fill="${bg}"/>
+  <rect x="24" y="24" width="752" height="552" rx="16" fill="#15191A" stroke="${accent}" stroke-opacity="0.45"/>
+  <polygon points="364,175 392,175 404,230 392,250" fill="${accent}"/>
   <polygon points="436,175 408,175 392,250 408,250" fill="#115E6E"/>
-  <text x="400" y="305" text-anchor="middle" fill="#F4F6F6" font-family="sans-serif" font-size="20" font-weight="500">Velora Demo Render (Unfunded fal Account)</text>
+  <text x="400" y="305" text-anchor="middle" fill="#F4F6F6" font-family="sans-serif" font-size="20" font-weight="500">${title}</text>
   <text x="400" y="340" text-anchor="middle" fill="#A3ADAE" font-family="sans-serif" font-size="14">${safeText}</text>
 </svg>`;
 
@@ -71,6 +86,16 @@ async function buildSnapshot(
     .from(assets)
     .where(eq(assets.generationId, gen.id))
     .limit(1);
+
+  let sourcePreviewUrl: string | null = null;
+  if (assetRow?.sourceAssetId) {
+    const [src] = await db
+      .select({ storageKey: assets.storageKey })
+      .from(assets)
+      .where(eq(assets.id, assetRow.sourceAssetId))
+      .limit(1);
+    sourcePreviewUrl = src?.storageKey ?? null;
+  }
 
   const [sourceMsg] = await db
     .select({ pendingQuestion: messages.pendingQuestion })
@@ -100,6 +125,8 @@ async function buildSnapshot(
           id: assetRow.id,
           mimeType: assetRow.mimeType,
           previewUrl: assetRow.storageKey,
+          sourceAssetId: assetRow.sourceAssetId,
+          sourcePreviewUrl,
         }
       : null,
     createdAt: gen.createdAt.toISOString(),
@@ -115,11 +142,29 @@ export async function startGenerationJob(params: {
   skill?: string;
   clientSubmissionId: string;
   mediaType?: "image" | "video";
+  sourceAssetId?: string;
 }) {
   const db = getDb();
   const trimmedPrompt = params.prompt.trim();
   const mediaType = params.mediaType ?? "image";
   const model = DEFAULT_IMAGE_MODEL;
+
+  let verifiedSourceAssetId: string | null = null;
+  if (params.sourceAssetId) {
+    const ownedSource = await getOwnedAsset(
+      params.ownerId,
+      params.sourceAssetId
+    );
+    if (!ownedSource) {
+      return {
+        ok: false as const,
+        status: 404,
+        code: "MEDIA_003",
+        message: "This item is unavailable.",
+      };
+    }
+    verifiedSourceAssetId = ownedSource.id;
+  }
 
   let conversationId = params.conversationId;
   if (conversationId) {
@@ -150,6 +195,9 @@ export async function startGenerationJob(params: {
       ownerId: params.ownerId,
       role: "user",
       content: trimmedPrompt,
+      pendingQuestion: verifiedSourceAssetId
+        ? { sourceAssetId: verifiedSourceAssetId }
+        : null,
     })
     .returning();
 
@@ -287,10 +335,23 @@ export async function pollAndAdvanceGeneration(
     }
 
     if (gen.status === "generating") {
-      const previewUrl = buildSimulatedPreviewDataUrl(gen.prompt);
+      const [sourceMsg] = await db
+        .select({ pendingQuestion: messages.pendingQuestion })
+        .from(messages)
+        .where(eq(messages.id, gen.sourceMessageId))
+        .limit(1);
+      const sourceAssetId =
+        (sourceMsg?.pendingQuestion as { sourceAssetId?: string } | null)
+          ?.sourceAssetId ?? null;
+
+      const previewUrl = buildSimulatedPreviewDataUrl(
+        gen.prompt,
+        Boolean(sourceAssetId)
+      );
       await db.insert(assets).values({
         ownerId,
         generationId: gen.id,
+        sourceAssetId,
         mediaType: gen.mediaType,
         storageKey: previewUrl,
         mimeType: "image/svg+xml",

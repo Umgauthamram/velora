@@ -87,6 +87,10 @@ export async function loadOwnedConversationThread(
               id: assetRow.id,
               mimeType: assetRow.mimeType,
               previewUrl: assetRow.storageKey,
+              sourceAssetId: assetRow.sourceAssetId,
+              sourcePreviewUrl:
+                assetRows.find((a) => a.id === assetRow.sourceAssetId)
+                  ?.storageKey ?? null,
             }
           : null,
         createdAt: g.createdAt.toISOString(),

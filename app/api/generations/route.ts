@@ -39,6 +39,7 @@ export async function POST(request: Request) {
     conversationId?: string;
     clientSubmissionId?: string;
     mediaType?: "image" | "video";
+    sourceAssetId?: string;
   };
   try {
     body = (await request.json()) as typeof body;
@@ -78,6 +79,8 @@ export async function POST(request: Request) {
     skill: typeof body.skill === "string" ? body.skill : undefined,
     clientSubmissionId,
     mediaType: body.mediaType === "video" ? "video" : "image",
+    sourceAssetId:
+      typeof body.sourceAssetId === "string" ? body.sourceAssetId : undefined,
   });
 
   if (!started.ok) {

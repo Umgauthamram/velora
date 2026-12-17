@@ -1,13 +1,12 @@
 "use client";
 
-import { ArrowLeft, Search, Shield } from "lucide-react";
-import Link from "next/link";
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AppShell } from "../layout/AppShell.tsx";
 import { CustomSelect } from "../ui/CustomSelect.tsx";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
-import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 interface OverviewData {
   counts: {
@@ -172,37 +171,12 @@ export function AdminConsole({
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
-      <header className="h-[60px] border-b border-[var(--border-subtle)] px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 font-medium">
-          <Link
-            href="/studio"
-            aria-label="Back to Studio"
-            title="Back to Studio"
-            className="h-8 w-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-brand)] transition-colors"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <Link
-            href="/studio"
-            aria-label="Velora Studio"
-            className="inline-flex items-center hover:opacity-85 transition-opacity"
-          >
-            <VeloraLogo size={24} />
-          </Link>
-          <span>Admin</span>
-          <Shield
-            size={15}
-            className="text-[var(--accent-brand)]"
-            aria-hidden="true"
-          />
-        </div>
-        <div className="flex items-center gap-3">
-          <StatusBadge tone="neutral" label={actorRole} />
-        </div>
-      </header>
-
-      <main className="flex-1 w-full px-6 py-8 space-y-6">
+    <AppShell
+      title="Admin"
+      userRole={actorRole}
+      headerActions={<StatusBadge tone="neutral" label={actorRole} />}
+    >
+      <div className="space-y-6">
         <div className="flex flex-wrap gap-2 border-b border-[var(--border-subtle)] pb-3">
           {(
             [
@@ -508,7 +482,7 @@ export function AdminConsole({
             </table>
           </div>
         ) : null}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

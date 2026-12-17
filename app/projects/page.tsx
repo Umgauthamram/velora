@@ -44,6 +44,7 @@ async function ProjectsGate() {
 
   return (
     <ProjectsGallery
+      userRole={session.user.role}
       initialProjects={rows.map((p) => ({
         id: p.id,
         name: p.name,

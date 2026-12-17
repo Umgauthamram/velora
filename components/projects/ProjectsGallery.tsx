@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, Download, FolderPlus, Trash2 } from "lucide-react";
-import Link from "next/link";
+import { Download, FolderPlus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AppShell } from "../layout/AppShell.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 export interface ProjectSummary {
@@ -25,8 +25,10 @@ interface ProjectDetailItem {
 
 export function ProjectsGallery({
   initialProjects,
+  userRole = "user",
 }: {
   initialProjects: ProjectSummary[];
+  userRole?: "user" | "admin" | "super_admin";
 }) {
   const [projects, setProjects] = useState<ProjectSummary[]>(initialProjects);
   const [newName, setNewName] = useState("");
@@ -152,29 +154,8 @@ export function ProjectsGallery({
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
-      <header className="h-[60px] border-b border-[var(--border-subtle)] px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 font-medium">
-          <Link
-            href="/studio"
-            aria-label="Back to Studio"
-            title="Back to Studio"
-            className="h-8 w-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-brand)] transition-colors"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <Link
-            href="/studio"
-            aria-label="Velora Studio"
-            className="inline-flex items-center hover:opacity-85 transition-opacity"
-          >
-            <VeloraLogo size={24} />
-          </Link>
-          <span>Projects</span>
-        </div>
-      </header>
-
-      <main className="flex-1 w-full px-6 py-8 space-y-8">
+    <AppShell title="Projects" userRole={userRole}>
+      <div className="space-y-8">
         <form
           onSubmit={handleCreateProject}
           className="flex flex-wrap items-center gap-3"
@@ -323,7 +304,7 @@ export function ProjectsGallery({
             ))}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

@@ -2,12 +2,11 @@
 
 import { ArrowLeft, LogOut, Moon, ShieldAlert, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AppShell } from "../layout/AppShell.tsx";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
-import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 type SettingsSection = "profile" | "appearance" | "allowance" | "security";
 
@@ -188,41 +187,25 @@ export function SettingsView({
     }
   }
 
+  const normalizedRole =
+    user.role === "super_admin" || user.role === "admin" ? user.role : "user";
+
   return (
-    <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
-      <header className="h-[60px] border-b border-[var(--border-subtle)] px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 font-medium">
-          <Link
-            href="/studio"
-            aria-label="Back to Studio"
-            title="Back to Studio"
-            className="h-8 w-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] inline-flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-brand)] transition-colors"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <Link
-            href="/studio"
-            aria-label="Velora Studio"
-            className="inline-flex items-center hover:opacity-85 transition-opacity"
-          >
-            <VeloraLogo size={24} />
-          </Link>
-          <span>Settings</span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <LogOut size={14} aria-hidden="true" />
-            <span>Log out</span>
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 w-full px-6 py-8 space-y-6">
+    <AppShell
+      title="Settings"
+      userRole={normalizedRole}
+      headerActions={
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <LogOut size={14} aria-hidden="true" />
+          <span>Log out</span>
+        </button>
+      }
+    >
+      <div className="space-y-6">
         {!activeSection ? (
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {SETTINGS_CATEGORIES.map((cat) => (
@@ -533,7 +516,7 @@ export function SettingsView({
             ) : null}
           </div>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

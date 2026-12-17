@@ -20,6 +20,8 @@ import {
   type PendingQuestionPayload,
 } from "../fal/agent.ts";
 import { DEFAULT_IMAGE_MODEL } from "../fal/client.ts";
+import { isUserAuthorizedForPaidGeneration } from "../fal/provider.ts";
+import { getRedis, redisKey } from "../redis/client.ts";
 import { applySkillGuidance } from "../skills/presets.ts";
 import {
   getSignedDownloadUrl,
@@ -27,6 +29,7 @@ import {
   toBrowserAssetUrl,
 } from "../storage/blob.ts";
 import {
+  getDailySpendSnapshot,
   isDemoSimulationAllowed,
   isGlobalGenerationPaused,
   reserveDailySpend,
@@ -159,8 +162,37 @@ async function buildSnapshot(
   };
 }
 
+export function isConfirmedProviderRejection(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const status =
+    (err as { status?: number; statusCode?: number }).status ??
+    (err as { statusCode?: number }).statusCode;
+  return (
+    status === 400 ||
+    status === 401 ||
+    status === 403 ||
+    status === 404 ||
+    status === 422
+  );
+}
+
+export function extractCostClassification(agentResponse: AgentResponseView): {
+  settledUsd: number | null;
+  isEstimateOnly: boolean;
+} {
+  const cost = agentResponse.usage?.cost;
+  if (typeof cost?.settled === "number" && Number.isFinite(cost.settled)) {
+    return { settledUsd: cost.settled, isEstimateOnly: false };
+  }
+  if (typeof cost?.estimated === "number" && Number.isFinite(cost.estimated)) {
+    return { settledUsd: cost.estimated, isEstimateOnly: true };
+  }
+  return { settledUsd: null, isEstimateOnly: false };
+}
+
 export async function startGenerationJob(params: {
   ownerId: string;
+  ownerEmail?: string | null;
   conversationId?: string;
   prompt: string;
   skill?: string;
@@ -254,6 +286,16 @@ export async function startGenerationJob(params: {
       Number(process.env.AI_DAILY_BUDGET_USD?.trim() ?? "0") <= 0) &&
     isDemoSimulationAllowed();
 
+  if (!isDemoMode && !isUserAuthorizedForPaidGeneration(params.ownerEmail)) {
+    return {
+      ok: false as const,
+      status: 403,
+      code: "GEN_002",
+      message:
+        "Live paid generation is paused for reviewer accounts while spending bounds are verified.",
+    };
+  }
+
   const reservation = await reserveGenerationTicket({
     ownerId: params.ownerId,
     conversationId,
@@ -341,6 +383,26 @@ export async function startGenerationJob(params: {
         };
       }
 
+      const guidedPrompt = applySkillGuidance(trimmedPrompt, params.skill);
+      const idempotencyKey = `velora:${gen.id}`;
+      const hasSignedReference = Boolean(sourceImageUrl);
+
+      try {
+        const redis = getRedis();
+        await redis.set(
+          redisKey("req", gen.id),
+          JSON.stringify({
+            prompt: guidedPrompt,
+            remoteConversationId,
+            idempotencyKey,
+            hasSignedReference,
+          }),
+          { ex: 60 * 60 * 24 }
+        );
+      } catch {
+        // Non-fatal; DB job record remains authoritative
+      }
+
       try {
         if (!remoteConversationId) {
           const remoteConv = await createAgentConversation(conversationTitle);
@@ -354,23 +416,43 @@ export async function startGenerationJob(params: {
             .where(eq(conversations.id, conversationId));
         }
 
-        const guidedPrompt = applySkillGuidance(trimmedPrompt, params.skill);
         const agentRes = await createAgentResponse({
           prompt: guidedPrompt,
           conversationId: remoteConversationId,
-          idempotencyKey: `velora:${gen.id}`,
+          idempotencyKey,
           sourceImageUrl,
         });
 
-        const [linkedGen] = await db
-          .update(generations)
-          .set({
-            providerResponseId: agentRes.id,
-            status: "queued",
-            updatedAt: new Date(),
-          })
-          .where(eq(generations.id, gen.id))
-          .returning();
+        let linkedGen: typeof generations.$inferSelect | undefined;
+        try {
+          const [updatedRow] = await db
+            .update(generations)
+            .set({
+              providerResponseId: agentRes.id,
+              status: "queued",
+              updatedAt: new Date(),
+            })
+            .where(eq(generations.id, gen.id))
+            .returning();
+          linkedGen = updatedRow;
+        } catch {
+          // Provider accepted and returned an ID, but DB write failed:
+          // persist fallback response ID in Redis so recovery resumes the same response without charging $0.
+          try {
+            const redis = getRedis();
+            await redis.set(redisKey("resp_fallback", gen.id), agentRes.id, {
+              ex: 60 * 60 * 24,
+            });
+          } catch {
+            // Best-effort fallback
+          }
+          return {
+            ok: true as const,
+            conversationId,
+            messageId: sourceMsg.id,
+            snapshot: await buildSnapshot(gen),
+          };
+        }
 
         initialSnapshot = await syncGenerationFromAgentResponse(
           linkedGen ?? gen,
@@ -380,23 +462,39 @@ export async function startGenerationJob(params: {
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Provider submission failed.";
-        await settleDailySpend({
-          generationId: gen.id,
-          settledUsd: 0,
-          outcome: "failed",
-        });
-        await finalizeGenerationTicket({
-          generationId: gen.id,
-          ownerId: params.ownerId,
-          outcome: "failed",
-          errorCode: "GEN_002",
-          errorMessage: message,
-        });
+
+        if (isConfirmedProviderRejection(err)) {
+          await settleDailySpend({
+            generationId: gen.id,
+            unbilled: true,
+            outcome: "failed",
+          });
+          await finalizeGenerationTicket({
+            generationId: gen.id,
+            ownerId: params.ownerId,
+            outcome: "failed",
+            errorCode: "GEN_002",
+            errorMessage: message,
+          });
+          return {
+            ok: false as const,
+            status: 502,
+            code: "GEN_002",
+            message: "Generation was rejected by the provider.",
+          };
+        }
+
+        // Uncertain acceptance (timeout, lost ack, 5xx): preserve ticket & spend reservations for recovery
+        const snap = await buildSnapshot(gen);
         return {
-          ok: false as const,
-          status: 502,
-          code: "GEN_002",
-          message: "Generation is temporarily unavailable.",
+          ok: true as const,
+          conversationId,
+          messageId: sourceMsg.id,
+          snapshot: {
+            ...snap,
+            errorMessage:
+              "Provider acknowledgement delayed. Checking your job status.",
+          },
         };
       }
     } else {
@@ -498,13 +596,78 @@ export async function pollAndAdvanceGeneration(
     return buildSnapshot(gen);
   }
 
-  // Live fal Agent SDK retrieval when funded
+  // Live fal Agent SDK retrieval / recovery when funded
   const falKey = process.env.FAL_KEY?.trim();
-  if (!falKey || !gen.providerResponseId) {
+  if (!falKey) {
     return buildSnapshot(gen);
   }
 
-  const agentResponse = await retrieveAgentResponse(gen.providerResponseId);
+  let responseId = gen.providerResponseId;
+  if (!responseId) {
+    try {
+      const redis = getRedis();
+      const fallbackId = await redis.get<string>(
+        redisKey("resp_fallback", gen.id)
+      );
+      if (fallbackId) {
+        responseId = fallbackId;
+        await db
+          .update(generations)
+          .set({ providerResponseId: fallbackId, updatedAt: new Date() })
+          .where(eq(generations.id, gen.id));
+      } else {
+        const reqRaw = await redis.get<string>(redisKey("req", gen.id));
+        if (reqRaw) {
+          const saved = JSON.parse(reqRaw) as {
+            prompt: string;
+            remoteConversationId: string | null;
+            idempotencyKey: string;
+            hasSignedReference: boolean;
+          };
+          if (saved.hasSignedReference) {
+            await settleDailySpend({
+              generationId: gen.id,
+              settledUsd: null,
+              outcome: "failed",
+            });
+            const failed = await finalizeGenerationTicket({
+              generationId: gen.id,
+              ownerId,
+              outcome: "failed",
+              errorCode: "MEDIA_003",
+              errorMessage:
+                "Reference upload URL may have expired during an interrupted submission. Please submit a new request.",
+            });
+            return buildSnapshot(failed ?? gen);
+          }
+
+          const replayed = await createAgentResponse({
+            prompt: saved.prompt,
+            conversationId: saved.remoteConversationId,
+            idempotencyKey: saved.idempotencyKey,
+          });
+          responseId = replayed.id;
+          await db
+            .update(generations)
+            .set({
+              providerResponseId: replayed.id,
+              status: "queued",
+              updatedAt: new Date(),
+            })
+            .where(eq(generations.id, gen.id));
+          return syncGenerationFromAgentResponse(gen, ownerId, replayed);
+        }
+      }
+    } catch {
+      return buildSnapshot(gen);
+    }
+  }
+
+  if (!responseId) {
+    return buildSnapshot(gen);
+  }
+
+  const agentResponse = await retrieveAgentResponse(responseId);
   return syncGenerationFromAgentResponse(gen, ownerId, agentResponse);
 }
 
@@ -596,11 +759,13 @@ export async function syncGenerationFromAgentResponse(
       Boolean(plain.primaryFile?.url) &&
       plain.primaryFile!.mediaType !== gen.mediaType;
 
+    const costInfo = extractCostClassification(agentResponse);
+
     if (hasMismatchedMediaType) {
       await settleDailySpend({
         generationId: gen.id,
-        settledUsd:
-          plain.usage?.cost?.settled ?? plain.usage?.cost?.estimated ?? null,
+        settledUsd: costInfo.settledUsd,
+        isEstimateOnly: costInfo.isEstimateOnly,
         outcome: "failed",
       });
       const failed = await finalizeGenerationTicket({
@@ -639,8 +804,8 @@ export async function syncGenerationFromAgentResponse(
     if (!existingAsset && !plain.primaryFile?.url && !plain.outputText) {
       await settleDailySpend({
         generationId: gen.id,
-        settledUsd:
-          plain.usage?.cost?.settled ?? plain.usage?.cost?.estimated ?? null,
+        settledUsd: costInfo.settledUsd,
+        isEstimateOnly: costInfo.isEstimateOnly,
         outcome: "failed",
       });
       const failed = await finalizeGenerationTicket({
@@ -658,8 +823,8 @@ export async function syncGenerationFromAgentResponse(
 
     await settleDailySpend({
       generationId: gen.id,
-      settledUsd:
-        plain.usage?.cost?.settled ?? plain.usage?.cost?.estimated ?? null,
+      settledUsd: costInfo.settledUsd,
+      isEstimateOnly: costInfo.isEstimateOnly,
       outcome: "completed",
     });
 
@@ -732,6 +897,7 @@ export async function syncGenerationFromAgentResponse(
 export async function respondToGenerationQuestion(params: {
   generationId: string;
   ownerId: string;
+  ownerEmail?: string | null;
   decision: "approve" | "decline";
   answer?: string;
 }) {
@@ -745,11 +911,38 @@ export async function respondToGenerationQuestion(params: {
   const isSimulated = Boolean(gen.providerResponseId?.startsWith("sim:"));
 
   if (!isSimulated && gen.providerResponseId && process.env.FAL_KEY?.trim()) {
-    if (params.decision === "approve" && (await isGlobalGenerationPaused())) {
-      return buildSnapshot(gen);
+    if (params.decision === "approve") {
+      if (
+        (await isGlobalGenerationPaused()) ||
+        !isUserAuthorizedForPaidGeneration(params.ownerEmail)
+      ) {
+        return buildSnapshot(gen);
+      }
+      const spendSnap = await getDailySpendSnapshot();
+      if (spendSnap.remainingUsd <= 0) {
+        return buildSnapshot(gen);
+      }
     }
 
     const db = getDb();
+    // Atomic claim: prevent repeated approval clicks from authorizing work twice
+    const [claimed] = await db
+      .update(generations)
+      .set({ status: "generating", updatedAt: new Date() })
+      .where(
+        and(
+          eq(generations.id, gen.id),
+          eq(generations.ownerId, params.ownerId),
+          eq(generations.status, "awaiting_input")
+        )
+      )
+      .returning();
+
+    if (!claimed) {
+      const latest = await getOwnedGeneration(params.ownerId, gen.id);
+      return buildSnapshot(latest ?? gen);
+    }
+
     const [sourceMsg] = await db
       .select({ pendingQuestion: messages.pendingQuestion })
       .from(messages)
@@ -763,7 +956,7 @@ export async function respondToGenerationQuestion(params: {
       try {
         const cancelledView = await cancelAgentResponse(gen.providerResponseId);
         return syncGenerationFromAgentResponse(
-          gen,
+          claimed,
           params.ownerId,
           cancelledView
         );
@@ -775,7 +968,7 @@ export async function respondToGenerationQuestion(params: {
           errorCode: "USER_DECLINED",
           errorMessage: "Action declined by user.",
         });
-        return buildSnapshot(cancelled ?? gen);
+        return buildSnapshot(cancelled ?? claimed);
       }
     }
 
@@ -792,7 +985,11 @@ export async function respondToGenerationQuestion(params: {
         answer,
       });
 
-      return syncGenerationFromAgentResponse(gen, params.ownerId, updatedView);
+      return syncGenerationFromAgentResponse(
+        claimed,
+        params.ownerId,
+        updatedView
+      );
     }
   }
 

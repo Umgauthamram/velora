@@ -82,6 +82,7 @@ export async function POST(request: Request) {
 
   const started = await startGenerationJob({
     ownerId: session.user.id,
+    ownerEmail: session.user.email,
     conversationId:
       typeof body.conversationId === "string" ? body.conversationId : undefined,
     prompt,

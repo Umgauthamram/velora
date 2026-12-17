@@ -43,6 +43,7 @@ export async function POST(
   const snapshot = await respondToGenerationQuestion({
     generationId: id,
     ownerId: session.user.id,
+    ownerEmail: session.user.email,
     decision,
     answer: typeof body.answer === "string" ? body.answer : undefined,
   });

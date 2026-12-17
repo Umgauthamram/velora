@@ -26,40 +26,141 @@ vi.mock("../lib/redis/client.ts", () => ({
       return next;
     },
     expire: async () => 1,
-    // Simulates atomic single-threaded Redis Lua eval execution
     eval: async (
-      _script: string,
+      script: string,
       keys: string[],
       args: Array<string | number>
     ) => {
-      if (keys.length === 1) {
-        const val = (redisStore.get(keys[0]) as string | undefined) ?? null;
-        if (val !== null) redisStore.delete(keys[0]);
-        return val;
+      // 1. RESERVE_SPEND_LUA (4 keys)
+      if (keys.length === 4) {
+        const [reservedKey, settledKey, pendingKey, markerKey] = keys;
+        const [dateKey, estimatedRaw, dailyBudgetRaw] = args;
+        const estimated = Number(estimatedRaw);
+        const dailyBudget = Number(dailyBudgetRaw);
+
+        const existing = redisStore.get(markerKey) as string | undefined;
+        if (existing) {
+          const parts = existing.split("|");
+          return [1, Number(parts[2] ?? estimated), parts[0]];
+        }
+
+        const reserved = Number(redisStore.get(reservedKey) ?? 0);
+        const settled = Number(redisStore.get(settledKey) ?? 0);
+        const pending = Number(redisStore.get(pendingKey) ?? 0);
+
+        if (reserved + settled + pending + estimated > dailyBudget) {
+          return [0, reserved + settled + pending, "budget_exceeded"];
+        }
+
+        redisStore.set(reservedKey, reserved + estimated);
+        redisStore.set(
+          markerKey,
+          `reserved|${dateKey}|${estimated}|0|estimated`
+        );
+        return [1, estimated, "reserved"];
       }
 
-      const [reservedKey, settledKey, pendingKey, markerKey] = keys;
-      const [dateKey, estimatedRaw, dailyBudgetRaw] = args;
-      const estimated = Number(estimatedRaw);
-      const dailyBudget = Number(dailyBudgetRaw);
+      // 2. RECONCILE_PENDING_LUA (1 key, script checks "status ~= \"pending\"")
+      if (script.includes('status ~= "pending"')) {
+        const [markerKey] = keys;
+        const [keyPrefix, finalSettledRaw, costKind] = args;
+        const finalSettledAmt = Number(finalSettledRaw ?? 0);
+        const existing = redisStore.get(markerKey) as string | undefined;
+        if (!existing) return [0, "missing", 0, 0];
 
+        const [status, dateKey, reservedStr, prevSettledStr] =
+          existing.split("|");
+        const reservedAmt = Number(reservedStr ?? 0);
+        const prevSettled = Number(prevSettledStr ?? 0);
+
+        if (status !== "pending") {
+          return [2, status, reservedAmt, prevSettled];
+        }
+
+        const pendingKey = `${keyPrefix}:${dateKey}:pending_microusd`;
+        const settledKey = `${keyPrefix}:${dateKey}:settled_microusd`;
+
+        if (reservedAmt > 0) {
+          const nextPending = Math.max(
+            0,
+            Number(redisStore.get(pendingKey) ?? 0) - reservedAmt
+          );
+          redisStore.set(pendingKey, nextPending);
+        }
+        if (finalSettledAmt > 0) {
+          redisStore.set(
+            settledKey,
+            Number(redisStore.get(settledKey) ?? 0) + finalSettledAmt
+          );
+        }
+        redisStore.set(
+          markerKey,
+          `settled|${dateKey}|${reservedAmt}|${finalSettledAmt}|${costKind}`
+        );
+        return [1, "settled", reservedAmt, finalSettledAmt];
+      }
+
+      // 3. SETTLE_SPEND_LUA (1 key)
+      const [markerKey] = keys;
+      const [keyPrefix, mode, settledRaw, costKind] = args;
+      const settledAmt = Number(settledRaw ?? 0);
       const existing = redisStore.get(markerKey) as string | undefined;
-      if (existing) {
-        const amt = Number(existing.split("|")[1] ?? estimated);
-        return [1, amt];
+      if (!existing) return [0, "missing", 0, 0];
+
+      const [status, dateKey, reservedStr, prevSettledStr] =
+        existing.split("|");
+      const reservedAmt = Number(reservedStr ?? 0);
+      const prevSettled = Number(prevSettledStr ?? 0);
+
+      if (status !== "reserved") {
+        return [2, status, reservedAmt, prevSettled];
       }
 
-      const reserved = Number(redisStore.get(reservedKey) ?? 0);
-      const settled = Number(redisStore.get(settledKey) ?? 0);
-      const pending = Number(redisStore.get(pendingKey) ?? 0);
+      const reservedKey = `${keyPrefix}:${dateKey}:reserved_microusd`;
+      const settledKey = `${keyPrefix}:${dateKey}:settled_microusd`;
+      const pendingKey = `${keyPrefix}:${dateKey}:pending_microusd`;
 
-      if (reserved + settled + pending + estimated > dailyBudget) {
-        return [0, reserved + settled + pending];
+      if (reservedAmt > 0) {
+        const nextReserved = Math.max(
+          0,
+          Number(redisStore.get(reservedKey) ?? 0) - reservedAmt
+        );
+        redisStore.set(reservedKey, nextReserved);
       }
 
-      redisStore.set(reservedKey, reserved + estimated);
-      redisStore.set(markerKey, `${dateKey}|${estimated}`);
-      return [1, estimated];
+      if (mode === "unbilled") {
+        redisStore.set(
+          markerKey,
+          `unbilled|${dateKey}|${reservedAmt}|0|unbilled`
+        );
+        return [1, "unbilled", reservedAmt, 0];
+      }
+
+      if (mode === "settled") {
+        if (settledAmt > 0) {
+          redisStore.set(
+            settledKey,
+            Number(redisStore.get(settledKey) ?? 0) + settledAmt
+          );
+        }
+        redisStore.set(
+          markerKey,
+          `settled|${dateKey}|${reservedAmt}|${settledAmt}|${costKind}`
+        );
+        return [1, "settled", reservedAmt, settledAmt];
+      }
+
+      if (reservedAmt > 0) {
+        redisStore.set(
+          pendingKey,
+          Number(redisStore.get(pendingKey) ?? 0) + reservedAmt
+        );
+      }
+      redisStore.set(
+        markerKey,
+        `pending|${dateKey}|${reservedAmt}|0|${costKind}`
+      );
+      return [1, "pending", reservedAmt, 0];
     },
   }),
 }));
@@ -67,8 +168,10 @@ vi.mock("../lib/redis/client.ts", () => ({
 import {
   getDailySpendSnapshot,
   getEstimatedMaxCostMicroUsd,
+  getSpendMarkerState,
   getUtcDateKey,
   microUsdToUsd,
+  reconcilePendingSpend,
   reserveDailySpend,
   RESET_TIMEZONE,
   setGlobalGenerationPaused,
@@ -76,7 +179,7 @@ import {
   usdToMicroUsd,
 } from "../lib/generations/budget.ts";
 
-describe("precise monetary budget helpers & daily spend enforcement", () => {
+describe("atomic spend reservation, settlement & reconciliation", () => {
   const origBudget = process.env.AI_DAILY_BUDGET_USD;
   const origFalKey = process.env.FAL_KEY;
   const origAllowDemo = process.env.ALLOW_DEMO_SIMULATION;
@@ -144,6 +247,30 @@ describe("precise monetary budget helpers & daily spend enforcement", () => {
     }
   });
 
+  it("keeps new admission consistent when racing with atomic settlement", async () => {
+    process.env.AI_DAILY_BUDGET_USD = "0.10";
+    process.env.FAL_KEY = "test-fal-key";
+    process.env.AI_GLOBAL_PAUSE = "false";
+
+    await reserveDailySpend({ generationId: "gen-first", mediaType: "image" });
+
+    // Racing settlement (which writes $0.08 settled) against a new $0.10 admission
+    const [settlement, nextAdmission] = await Promise.all([
+      settleDailySpend({
+        generationId: "gen-first",
+        settledUsd: 0.08,
+        outcome: "completed",
+      }),
+      reserveDailySpend({ generationId: "gen-second", mediaType: "image" }),
+    ]);
+
+    expect(settlement.transitioned).toBe(true);
+    expect(nextAdmission.ok).toBe(false);
+    if (!nextAdmission.ok) {
+      expect(nextAdmission.status).toBe(429);
+    }
+  });
+
   it("settles jobs crossing UTC midnight against their original UTC budget window", async () => {
     process.env.AI_DAILY_BUDGET_USD = "0.20";
     process.env.FAL_KEY = "test-fal-key";
@@ -176,34 +303,61 @@ describe("precise monetary budget helpers & daily spend enforcement", () => {
     expect(snapDec19.settledUsd).toBe(0);
   });
 
-  it("keeps missing/unknown cost pending and handles repeated settlement idempotently", async () => {
+  it("keeps estimated/missing cost pending, handles duplicate settlement, and reconciles once", async () => {
     process.env.AI_DAILY_BUDGET_USD = "0.15";
     process.env.FAL_KEY = "test-fal-key";
     process.env.AI_GLOBAL_PAUSE = "false";
 
     await reserveDailySpend({
-      generationId: "gen-unknown-cost",
+      generationId: "gen-est",
       mediaType: "image",
     });
 
-    // Concurrent repeated settlements with null cost
-    await Promise.all([
+    // Estimated cost + duplicate settlement across two observers
+    const [s1, s2] = await Promise.all([
       settleDailySpend({
-        generationId: "gen-unknown-cost",
-        settledUsd: null,
-        outcome: "cancelled",
+        generationId: "gen-est",
+        settledUsd: 0.03,
+        isEstimateOnly: true,
+        outcome: "completed",
       }),
       settleDailySpend({
-        generationId: "gen-unknown-cost",
-        settledUsd: null,
-        outcome: "cancelled",
+        generationId: "gen-est",
+        settledUsd: 0.03,
+        isEstimateOnly: true,
+        outcome: "completed",
       }),
     ]);
 
-    const snap = await getDailySpendSnapshot();
-    expect(snap.reservedUsd).toBe(0);
-    expect(snap.pendingUsd).toBe(0.1);
-    expect(snap.remainingUsd).toBe(0.05);
+    expect([s1.transitioned, s2.transitioned].filter(Boolean)).toHaveLength(1);
+    const markerPending = await getSpendMarkerState("gen-est");
+    expect(markerPending?.status).toBe("pending");
+    expect(markerPending?.costKind).toBe("estimated");
+
+    const snapPending = await getDailySpendSnapshot();
+    expect(snapPending.reservedUsd).toBe(0);
+    expect(snapPending.pendingUsd).toBe(0.1);
+    expect(snapPending.remainingUsd).toBe(0.05);
+
+    // Reconcile pending entry with confirmed final cost ($0.04) twice
+    const [rec1, rec2] = await Promise.all([
+      reconcilePendingSpend({
+        generationId: "gen-est",
+        finalSettledUsd: 0.04,
+      }),
+      reconcilePendingSpend({
+        generationId: "gen-est",
+        finalSettledUsd: 0.04,
+      }),
+    ]);
+
+    expect([rec1.transitioned, rec2.transitioned].filter(Boolean)).toHaveLength(
+      1
+    );
+    const snapFinal = await getDailySpendSnapshot();
+    expect(snapFinal.pendingUsd).toBe(0);
+    expect(snapFinal.settledUsd).toBe(0.04);
+    expect(snapFinal.remainingUsd).toBe(0.11);
   });
 
   it("distinguishes verified zero cost from unknown cost", async () => {
@@ -221,6 +375,10 @@ describe("precise monetary budget helpers & daily spend enforcement", () => {
       settledUsd: 0,
       outcome: "cancelled",
     });
+
+    const marker = await getSpendMarkerState("gen-free-verified");
+    expect(marker?.status).toBe("settled");
+    expect(marker?.costKind).toBe("verified_zero");
 
     const snap = await getDailySpendSnapshot();
     expect(snap.reservedUsd).toBe(0);

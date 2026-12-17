@@ -4,7 +4,8 @@ export const RESET_TIMEZONE = "UTC";
 const MICRO_USD_PER_USD = 1_000_000;
 const DEFAULT_MAX_IMAGE_COST_USD = 0.1;
 const DEFAULT_MAX_VIDEO_COST_USD = 0.5;
-const SPEND_TTL_SECONDS = 60 * 60 * 48;
+const COUNTER_TTL_SECONDS = 60 * 60 * 48; // 48h for daily counters
+const MARKER_TTL_SECONDS = 60 * 60 * 24 * 7; // 7d job-level audit marker
 
 const RESERVE_SPEND_LUA = `
 local reservedKey = KEYS[1]
@@ -15,13 +16,17 @@ local markerKey = KEYS[4]
 local dateKey = ARGV[1]
 local estimated = tonumber(ARGV[2])
 local dailyBudget = tonumber(ARGV[3])
-local ttl = tonumber(ARGV[4])
+local counterTtl = tonumber(ARGV[4])
+local markerTtl = tonumber(ARGV[5])
 
 local existing = redis.call("GET", markerKey)
 if existing then
-  local sep = string.find(existing, "|")
-  local amt = sep and tonumber(string.sub(existing, sep + 1)) or estimated
-  return { 1, amt or 0 }
+  local parts = {}
+  for p in string.gmatch(existing, "([^|]+)") do
+    table.insert(parts, p)
+  end
+  local amt = tonumber(parts[3] or "0") or estimated
+  return { 1, amt, parts[1] or "reserved" }
 end
 
 local reserved = tonumber(redis.call("GET", reservedKey) or "0")
@@ -29,23 +34,120 @@ local settled = tonumber(redis.call("GET", settledKey) or "0")
 local pending = tonumber(redis.call("GET", pendingKey) or "0")
 
 if (reserved + settled + pending + estimated) > dailyBudget then
-  return { 0, reserved + settled + pending }
+  return { 0, reserved + settled + pending, "budget_exceeded" }
 end
 
 redis.call("INCRBY", reservedKey, estimated)
-redis.call("EXPIRE", reservedKey, ttl)
-redis.call("SET", markerKey, dateKey .. "|" .. tostring(estimated), "EX", ttl)
-return { 1, estimated }
+redis.call("EXPIRE", reservedKey, counterTtl)
+redis.call("SET", markerKey, "reserved|" .. dateKey .. "|" .. tostring(estimated) .. "|0|estimated", "EX", markerTtl)
+return { 1, estimated, "reserved" }
 `;
 
-const CLAIM_MARKER_LUA = `
+const SETTLE_SPEND_LUA = `
 local markerKey = KEYS[1]
-local val = redis.call("GET", markerKey)
-if not val then
-  return nil
+local keyPrefix = ARGV[1]
+local mode = ARGV[2]
+local settledAmt = tonumber(ARGV[3] or "0")
+local costKind = ARGV[4]
+local counterTtl = tonumber(ARGV[5])
+local markerTtl = tonumber(ARGV[6])
+
+local existing = redis.call("GET", markerKey)
+if not existing then
+  return { 0, "missing", 0, 0 }
 end
-redis.call("DEL", markerKey)
-return val
+
+local parts = {}
+for p in string.gmatch(existing, "([^|]+)") do
+  table.insert(parts, p)
+end
+
+local status = parts[1]
+local dateKey = parts[2]
+local reservedAmt = tonumber(parts[3] or "0")
+local prevSettled = tonumber(parts[4] or "0")
+
+if status ~= "reserved" then
+  return { 2, status, reservedAmt, prevSettled }
+end
+
+local reservedKey = keyPrefix .. ":" .. dateKey .. ":reserved_microusd"
+local settledKey = keyPrefix .. ":" .. dateKey .. ":settled_microusd"
+local pendingKey = keyPrefix .. ":" .. dateKey .. ":pending_microusd"
+
+if reservedAmt > 0 then
+  local nextReserved = tonumber(redis.call("GET", reservedKey) or "0") - reservedAmt
+  if nextReserved < 0 then
+    nextReserved = 0
+  end
+  redis.call("SET", reservedKey, nextReserved, "EX", counterTtl)
+end
+
+if mode == "unbilled" then
+  redis.call("SET", markerKey, "unbilled|" .. dateKey .. "|" .. tostring(reservedAmt) .. "|0|unbilled", "EX", markerTtl)
+  return { 1, "unbilled", reservedAmt, 0 }
+elseif mode == "settled" then
+  if settledAmt > 0 then
+    redis.call("INCRBY", settledKey, settledAmt)
+    redis.call("EXPIRE", settledKey, counterTtl)
+  end
+  redis.call("SET", markerKey, "settled|" .. dateKey .. "|" .. tostring(reservedAmt) .. "|" .. tostring(settledAmt) .. "|" .. costKind, "EX", markerTtl)
+  return { 1, "settled", reservedAmt, settledAmt }
+else
+  if reservedAmt > 0 then
+    redis.call("INCRBY", pendingKey, reservedAmt)
+    redis.call("EXPIRE", pendingKey, counterTtl)
+  end
+  redis.call("SET", markerKey, "pending|" .. dateKey .. "|" .. tostring(reservedAmt) .. "|0|" .. costKind, "EX", markerTtl)
+  return { 1, "pending", reservedAmt, 0 }
+end
+`;
+
+const RECONCILE_PENDING_LUA = `
+local markerKey = KEYS[1]
+local keyPrefix = ARGV[1]
+local finalSettledAmt = tonumber(ARGV[2] or "0")
+local costKind = ARGV[3]
+local counterTtl = tonumber(ARGV[4])
+local markerTtl = tonumber(ARGV[5])
+
+local existing = redis.call("GET", markerKey)
+if not existing then
+  return { 0, "missing", 0, 0 }
+end
+
+local parts = {}
+for p in string.gmatch(existing, "([^|]+)") do
+  table.insert(parts, p)
+end
+
+local status = parts[1]
+local dateKey = parts[2]
+local reservedAmt = tonumber(parts[3] or "0")
+local prevSettled = tonumber(parts[4] or "0")
+
+if status ~= "pending" then
+  return { 2, status, reservedAmt, prevSettled }
+end
+
+local settledKey = keyPrefix .. ":" .. dateKey .. ":settled_microusd"
+local pendingKey = keyPrefix .. ":" .. dateKey .. ":pending_microusd"
+
+if reservedAmt > 0 then
+  local nextPending = tonumber(redis.call("GET", pendingKey) or "0") - reservedAmt
+  if nextPending < 0 then
+    nextPending = 0
+  end
+  redis.call("SET", pendingKey, nextPending, "EX", counterTtl)
+end
+
+if finalSettledAmt > 0 then
+  redis.call("INCRBY", settledKey, finalSettledAmt)
+  redis.call("EXPIRE", settledKey, counterTtl)
+end
+
+redis.call("SET", markerKey, "settled|" .. dateKey .. "|" .. tostring(reservedAmt) .. "|" .. tostring(finalSettledAmt) .. "|" .. costKind, "EX", markerTtl)
+return { 1, "settled", reservedAmt, finalSettledAmt }
 `;
 
 export function usdToMicroUsd(usd: number): number {
@@ -174,8 +276,14 @@ export async function reserveDailySpend(params: {
     const res = (await redis.eval(
       RESERVE_SPEND_LUA,
       [reservedKey, settledKey, pendingKey, jobMarkerKey],
-      [dateKey, estimatedMicroUsd, dailyBudgetMicroUsd, SPEND_TTL_SECONDS]
-    )) as [number, number];
+      [
+        dateKey,
+        estimatedMicroUsd,
+        dailyBudgetMicroUsd,
+        COUNTER_TTL_SECONDS,
+        MARKER_TTL_SECONDS,
+      ]
+    )) as [number, number, string];
 
     if (!Array.isArray(res) || res[0] !== 1) {
       return {
@@ -193,7 +301,6 @@ export async function reserveDailySpend(params: {
       dateUtc: dateKey,
     };
   } catch {
-    // Fail closed on paid traffic if budget store is unreachable
     return {
       ok: false,
       status: 503,
@@ -203,68 +310,138 @@ export async function reserveDailySpend(params: {
   }
 }
 
+export interface SpendSettlementResult {
+  transitioned: boolean;
+  status: "reserved" | "settled" | "pending" | "unbilled" | "missing";
+  reservedMicroUsd: number;
+  settledMicroUsd: number;
+}
+
 export async function settleDailySpend(params: {
   generationId: string;
   settledUsd?: number | null;
+  isEstimateOnly?: boolean;
   unbilled?: boolean;
   outcome: "completed" | "failed" | "cancelled";
-}): Promise<void> {
+}): Promise<SpendSettlementResult> {
   const jobMarkerKey = redisKey("spend", "job", params.generationId);
+  const keyPrefix = redisKey("spend");
+
+  let mode: "unbilled" | "settled" | "pending" = "pending";
+  let settledMicroUsd = 0;
+  let costKind = "unknown";
+
+  if (params.unbilled) {
+    mode = "unbilled";
+    costKind = "unbilled";
+  } else if (
+    !params.isEstimateOnly &&
+    typeof params.settledUsd === "number" &&
+    Number.isFinite(params.settledUsd) &&
+    params.settledUsd >= 0
+  ) {
+    mode = "settled";
+    settledMicroUsd = usdToMicroUsd(params.settledUsd);
+    costKind = settledMicroUsd === 0 ? "verified_zero" : "known_positive";
+  } else if (params.isEstimateOnly) {
+    mode = "pending";
+    costKind = "estimated";
+  }
 
   try {
     const redis = getRedis();
-    const markerRaw = (await redis.eval(
-      CLAIM_MARKER_LUA,
+    const res = (await redis.eval(
+      SETTLE_SPEND_LUA,
       [jobMarkerKey],
-      []
-    )) as string | null;
-    if (markerRaw === null || markerRaw === undefined) return;
+      [
+        keyPrefix,
+        mode,
+        settledMicroUsd,
+        costKind,
+        COUNTER_TTL_SECONDS,
+        MARKER_TTL_SECONDS,
+      ]
+    )) as [number, string, number, number];
 
-    const parts = String(markerRaw).split("|");
-    const originalDateKey = parts.length === 2 ? parts[0] : getUtcDateKey();
-    const reservedMicroUsd =
-      Number(parts.length === 2 ? parts[1] : parts[0]) || 0;
-
-    const reservedKey = redisKey(
-      "spend",
-      originalDateKey,
-      "reserved_microusd"
-    );
-    const settledKey = redisKey("spend", originalDateKey, "settled_microusd");
-    const pendingKey = redisKey("spend", originalDateKey, "pending_microusd");
-
-    if (reservedMicroUsd > 0) {
-      const nextReserved = await redis.decrby(reservedKey, reservedMicroUsd);
-      if (nextReserved < 0) {
-        await redis.set(reservedKey, 0, { ex: SPEND_TTL_SECONDS });
-      }
-    }
-
-    if (params.unbilled) {
-      return;
-    }
-
-    // Distinguish verified zero/positive cost from unknown/missing cost
-    if (typeof params.settledUsd === "number" && Number.isFinite(params.settledUsd)) {
-      const settledMicroUsd = usdToMicroUsd(params.settledUsd);
-      if (settledMicroUsd > 0) {
-        await Promise.all([
-          redis.incrby(settledKey, settledMicroUsd),
-          redis.expire(settledKey, SPEND_TTL_SECONDS),
-        ]);
-      }
-      return;
-    }
-
-    // Missing or unknown cost on a live run: keep reservation pending against allowance
-    if (reservedMicroUsd > 0) {
-      await Promise.all([
-        redis.incrby(pendingKey, reservedMicroUsd),
-        redis.expire(pendingKey, SPEND_TTL_SECONDS),
-      ]);
-    }
+    return {
+      transitioned: res?.[0] === 1,
+      status: (res?.[1] as SpendSettlementResult["status"]) ?? "missing",
+      reservedMicroUsd: Number(res?.[2] ?? 0),
+      settledMicroUsd: Number(res?.[3] ?? 0),
+    };
   } catch {
-    // Non-fatal on settlement cleanup
+    return {
+      transitioned: false,
+      status: "missing",
+      reservedMicroUsd: 0,
+      settledMicroUsd: 0,
+    };
+  }
+}
+
+export async function reconcilePendingSpend(params: {
+  generationId: string;
+  finalSettledUsd: number;
+}): Promise<SpendSettlementResult> {
+  const jobMarkerKey = redisKey("spend", "job", params.generationId);
+  const keyPrefix = redisKey("spend");
+  const finalSettledMicroUsd = usdToMicroUsd(params.finalSettledUsd);
+  const costKind =
+    finalSettledMicroUsd === 0 ? "reconciled_zero" : "reconciled_positive";
+
+  try {
+    const redis = getRedis();
+    const res = (await redis.eval(
+      RECONCILE_PENDING_LUA,
+      [jobMarkerKey],
+      [
+        keyPrefix,
+        finalSettledMicroUsd,
+        costKind,
+        COUNTER_TTL_SECONDS,
+        MARKER_TTL_SECONDS,
+      ]
+    )) as [number, string, number, number];
+
+    return {
+      transitioned: res?.[0] === 1,
+      status: (res?.[1] as SpendSettlementResult["status"]) ?? "missing",
+      reservedMicroUsd: Number(res?.[2] ?? 0),
+      settledMicroUsd: Number(res?.[3] ?? 0),
+    };
+  } catch {
+    return {
+      transitioned: false,
+      status: "missing",
+      reservedMicroUsd: 0,
+      settledMicroUsd: 0,
+    };
+  }
+}
+
+export async function getSpendMarkerState(generationId: string): Promise<{
+  status: string;
+  dateUtc: string;
+  reservedMicroUsd: number;
+  settledMicroUsd: number;
+  costKind: string;
+} | null> {
+  try {
+    const redis = getRedis();
+    const raw = await redis.get<string>(
+      redisKey("spend", "job", generationId)
+    );
+    if (!raw) return null;
+    const [status, dateUtc, reserved, settled, costKind] = String(raw).split("|");
+    return {
+      status: status ?? "unknown",
+      dateUtc: dateUtc ?? "",
+      reservedMicroUsd: Number(reserved ?? 0),
+      settledMicroUsd: Number(settled ?? 0),
+      costKind: costKind ?? "unknown",
+    };
+  } catch {
+    return null;
   }
 }
 

@@ -221,6 +221,46 @@ export async function probeAgentSdkAccess(): Promise<AgentSdkProbeResult> {
   }
 }
 
+export interface SpendingBoundAssessment {
+  hasProviderResponseSpendCap: boolean;
+  unattendedPublicPaidAllowed: boolean;
+  reason: string;
+}
+
+export function getSpendingBoundAssessment(): SpendingBoundAssessment {
+  const allowUnbounded =
+    process.env.ALLOW_UNBOUNDED_AGENT_SPEND?.trim().toLowerCase() === "true";
+
+  return {
+    hasProviderResponseSpendCap: false,
+    unattendedPublicPaidAllowed: allowUnbounded,
+    reason: allowUnbounded
+      ? "Unbounded multi-step Agent SDK spend explicitly enabled by configuration."
+      : "Installed @fal-ai/client AgentRequest does not expose a hard per-response USD cap; public paid generation is restricted to authorized smoke-test accounts.",
+  };
+}
+
+export function isUserAuthorizedForPaidGeneration(
+  userEmail?: string | null
+): boolean {
+  if (
+    process.env.ALLOW_UNBOUNDED_AGENT_SPEND?.trim().toLowerCase() === "true"
+  ) {
+    return true;
+  }
+
+  const normalized = userEmail?.trim().toLowerCase();
+  if (!normalized) return false;
+
+  const smokeEmail = process.env.SMOKE_TEST_USER_EMAIL?.trim().toLowerCase();
+  const superAdmin = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+
+  return (
+    (Boolean(smokeEmail) && normalized === smokeEmail) ||
+    (Boolean(superAdmin) && normalized === superAdmin)
+  );
+}
+
 export async function lookupCandidateModelEndpoints(
   keywords: string,
   limit = 3

@@ -1,6 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { getDb } from "../db/index.ts";
+import { getTransactionalDb } from "../db/index.ts";
 import { creditLedger, generations, users } from "../db/schema.ts";
+
+const GLOBAL_ADMISSION_LOCK_SQL = sql.raw("SELECT pg_advisory_xact_lock(74839201)");
 
 export interface BudgetStatus {
   dailyBudgetUsd: number;
@@ -57,25 +59,6 @@ export async function reserveGenerationTicket(params: {
   prompt: string;
   isDemo?: boolean;
 }): Promise<ReserveTicketResult> {
-  const db = getDb();
-
-  // 1. Idempotency check on clientSubmissionId for this owner
-  const [existingBySubmission] = await db
-    .select()
-    .from(generations)
-    .where(
-      and(
-        eq(generations.ownerId, params.ownerId),
-        eq(generations.clientSubmissionId, params.clientSubmissionId)
-      )
-    )
-    .limit(1);
-
-  if (existingBySubmission) {
-    return { ok: true, generation: existingBySubmission, deduplicated: true };
-  }
-
-  // 2. Budget check for live video
   if (params.mediaType === "video" && !params.isDemo) {
     const budget = getBudgetStatus();
     if (!budget.videoEnabled) {
@@ -89,75 +72,37 @@ export async function reserveGenerationTicket(params: {
     }
   }
 
-  // 3. Atomic ticket reservation in users table (checks no active user job + global concurrency)
   const maxConcurrent = getMaxConcurrentGenerations();
-  const reservedUser = params.isDemo
-    ? await db
-        .update(users)
-        .set({ updatedAt: new Date() })
-        .where(
-          and(
-            eq(users.id, params.ownerId),
-            eq(users.status, "active"),
-            sql`NOT EXISTS (
-              SELECT 1 FROM generations g
-              WHERE g.owner_id = ${params.ownerId}
-                AND g.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
-            )`
-          )
-        )
-        .returning({ id: users.id })
-    : params.mediaType === "image"
-      ? await db
-          .update(users)
-          .set({
-            reservedImageTickets: sql`${users.reservedImageTickets} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(users.id, params.ownerId),
-              eq(users.status, "active"),
-              sql`(${users.imageTickets} - ${users.reservedImageTickets}) >= 1`,
-              sql`NOT EXISTS (
-                SELECT 1 FROM generations g
-                WHERE g.owner_id = ${params.ownerId}
-                  AND g.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
-              )`,
-              sql`(
-                SELECT count(*)::int FROM generations g2
-                WHERE g2.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
-              ) < ${maxConcurrent}`
-            )
-          )
-          .returning({ id: users.id })
-      : await db
-          .update(users)
-          .set({
-            reservedVideoTickets: sql`${users.reservedVideoTickets} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(users.id, params.ownerId),
-              eq(users.status, "active"),
-              sql`(${users.videoTickets} - ${users.reservedVideoTickets}) >= 1`,
-              sql`NOT EXISTS (
-                SELECT 1 FROM generations g
-                WHERE g.owner_id = ${params.ownerId}
-                  AND g.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
-              )`,
-              sql`(
-                SELECT count(*)::int FROM generations g2
-                WHERE g2.status IN ('preparing', 'queued', 'generating', 'awaiting_input')
-              ) < ${maxConcurrent}`
-            )
-          )
-          .returning({ id: users.id });
+  const txDb = getTransactionalDb();
 
-  if (reservedUser.length === 0) {
-    const [currentUser] = await db
+  return txDb.transaction(async (tx) => {
+    // Serialize global admission across all users so MAX_CONCURRENT_GENERATIONS is race-free
+    await tx.execute(GLOBAL_ADMISSION_LOCK_SQL);
+
+    // 1. Idempotency check on clientSubmissionId for this owner
+    const [existingBySubmission] = await tx
+      .select()
+      .from(generations)
+      .where(
+        and(
+          eq(generations.ownerId, params.ownerId),
+          eq(generations.clientSubmissionId, params.clientSubmissionId)
+        )
+      )
+      .limit(1);
+
+    if (existingBySubmission) {
+      return {
+        ok: true as const,
+        generation: existingBySubmission,
+        deduplicated: true,
+      };
+    }
+
+    // 2. Check user status & per-user active job
+    const [currentUser] = await tx
       .select({
+        id: users.id,
         status: users.status,
         imageTickets: users.imageTickets,
         reservedImageTickets: users.reservedImageTickets,
@@ -170,13 +115,13 @@ export async function reserveGenerationTicket(params: {
 
     if (!currentUser || currentUser.status !== "active") {
       return {
-        ok: false,
-        code: "ACCOUNT_RESTRICTED",
+        ok: false as const,
+        code: "ACCOUNT_RESTRICTED" as const,
         message: "This account cannot start a generation.",
       };
     }
 
-    const [activeJob] = await db
+    const [activeUserJob] = await tx
       .select({ id: generations.id })
       .from(generations)
       .where(
@@ -192,47 +137,75 @@ export async function reserveGenerationTicket(params: {
       )
       .limit(1);
 
-    if (activeJob) {
+    if (activeUserJob) {
       return {
-        ok: false,
-        code: "ACTIVE_JOB_EXISTS",
+        ok: false as const,
+        code: "ACTIVE_JOB_EXISTS" as const,
         message: "This request is already running.",
       };
     }
 
-    const [globalCount] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(generations)
-      .where(
-        inArray(generations.status, [
-          "preparing",
-          "queued",
-          "generating",
-          "awaiting_input",
-        ])
-      );
+    // 3. Check global concurrency across all users (for live paid work)
+    if (!params.isDemo) {
+      const [globalCount] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(generations)
+        .where(
+          inArray(generations.status, [
+            "preparing",
+            "queued",
+            "generating",
+            "awaiting_input",
+          ])
+        );
 
-    if ((globalCount?.count ?? 0) >= maxConcurrent) {
-      return {
-        ok: false,
-        code: "GLOBAL_CONCURRENCY_LIMIT",
-        message: "The studio is currently at capacity. Please try again in a moment.",
-      };
+      if ((globalCount?.count ?? 0) >= maxConcurrent) {
+        return {
+          ok: false as const,
+          code: "GLOBAL_CONCURRENCY_LIMIT" as const,
+          message:
+            "The studio is currently at capacity. Please try again in a moment.",
+        };
+      }
+
+      // 4. Reserve ticket atomically within the same transaction
+      if (params.mediaType === "image") {
+        if (currentUser.imageTickets - currentUser.reservedImageTickets < 1) {
+          return {
+            ok: false as const,
+            code: "INSUFFICIENT_TICKETS" as const,
+            message: "Your image allowance is used up.",
+          };
+        }
+
+        await tx
+          .update(users)
+          .set({
+            reservedImageTickets: sql`${users.reservedImageTickets} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, params.ownerId));
+      } else {
+        if (currentUser.videoTickets - currentUser.reservedVideoTickets < 1) {
+          return {
+            ok: false as const,
+            code: "INSUFFICIENT_TICKETS" as const,
+            message: "Your video allowance is used up.",
+          };
+        }
+
+        await tx
+          .update(users)
+          .set({
+            reservedVideoTickets: sql`${users.reservedVideoTickets} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, params.ownerId));
+      }
     }
 
-    return {
-      ok: false,
-      code: "INSUFFICIENT_TICKETS",
-      message:
-        params.mediaType === "image"
-          ? "Your image allowance is used up."
-          : "Your video allowance is used up.",
-    };
-  }
-
-  // 4. Insert generation job (protected by generations_one_active_per_user_uidx)
-  try {
-    const [created] = await db
+    // 5. Insert generation job inside the same transaction
+    const [created] = await tx
       .insert(generations)
       .values({
         ownerId: params.ownerId,
@@ -246,73 +219,8 @@ export async function reserveGenerationTicket(params: {
       })
       .returning();
 
-    return { ok: true, generation: created, deduplicated: false };
-  } catch (err) {
-    // Release the reserved ticket if insert hit a race/constraint
-    if (params.mediaType === "image") {
-      await db
-        .update(users)
-        .set({
-          reservedImageTickets: sql`GREATEST(0, ${users.reservedImageTickets} - 1)`,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, params.ownerId));
-    } else {
-      await db
-        .update(users)
-        .set({
-          reservedVideoTickets: sql`GREATEST(0, ${users.reservedVideoTickets} - 1)`,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, params.ownerId));
-    }
-
-    const [activeJob] = await db
-      .select({ id: generations.id })
-      .from(generations)
-      .where(
-        and(
-          eq(generations.ownerId, params.ownerId),
-          inArray(generations.status, [
-            "preparing",
-            "queued",
-            "generating",
-            "awaiting_input",
-          ])
-        )
-      )
-      .limit(1);
-
-    if (activeJob) {
-      return {
-        ok: false,
-        code: "ACTIVE_JOB_EXISTS",
-        message: "This request is already running.",
-      };
-    }
-
-    const [globalCount] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(generations)
-      .where(
-        inArray(generations.status, [
-          "preparing",
-          "queued",
-          "generating",
-          "awaiting_input",
-        ])
-      );
-
-    if ((globalCount?.count ?? 0) >= maxConcurrent) {
-      return {
-        ok: false,
-        code: "GLOBAL_CONCURRENCY_LIMIT",
-        message: "The studio is currently at capacity. Please try again in a moment.",
-      };
-    }
-
-    throw err;
-  }
+    return { ok: true as const, generation: created, deduplicated: false };
+  });
 }
 
 export async function finalizeGenerationTicket(params: {
@@ -324,136 +232,136 @@ export async function finalizeGenerationTicket(params: {
   errorCode?: string;
   errorMessage?: string;
 }) {
-  const db = getDb();
+  const txDb = getTransactionalDb();
 
-  const [gen] = await db
-    .select()
-    .from(generations)
-    .where(
-      and(
-        eq(generations.id, params.generationId),
-        eq(generations.ownerId, params.ownerId)
+  return txDb.transaction(async (tx) => {
+    const [gen] = await tx
+      .select()
+      .from(generations)
+      .where(
+        and(
+          eq(generations.id, params.generationId),
+          eq(generations.ownerId, params.ownerId)
+        )
       )
-    )
-    .limit(1);
+      .limit(1);
 
-  if (!gen) return null;
+    if (!gen) return null;
 
-  if (
-    gen.status === "completed" ||
-    gen.status === "failed" ||
-    gen.status === "cancelled"
-  ) {
-    return gen;
-  }
-
-  const [updatedGen] = await db
-    .update(generations)
-    .set({
-      status: params.outcome,
-      errorCode: params.errorCode ?? null,
-      errorMessage: params.errorMessage ?? null,
-      completedAt: params.outcome === "completed" ? new Date() : null,
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(generations.id, params.generationId),
-        inArray(generations.status, [
-          "preparing",
-          "queued",
-          "generating",
-          "awaiting_input",
-        ])
-      )
-    )
-    .returning();
-
-  if (!updatedGen) return gen;
-
-  const shouldConsume =
-    params.outcome === "completed" &&
-    !params.isSimulated &&
-    params.consumeTicket !== false;
-
-  if (shouldConsume) {
-    if (gen.mediaType === "image") {
-      const [u] = await db
-        .update(users)
-        .set({
-          imageTickets: sql`GREATEST(0, ${users.imageTickets} - 1)`,
-          reservedImageTickets: sql`GREATEST(0, ${users.reservedImageTickets} - 1)`,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, params.ownerId))
-        .returning({ imageTickets: users.imageTickets });
-
-      if (u) {
-        await db
-          .insert(creditLedger)
-          .values({
-            userId: params.ownerId,
-            actorId: params.ownerId,
-            eventId: `consume:${gen.id}`,
-            ticketType: "image",
-            delta: -1,
-            balanceBefore: u.imageTickets + 1,
-            balanceAfter: u.imageTickets,
-            reason: `Completed image generation ${gen.id}`,
-          })
-          .onConflictDoNothing();
-      }
-    } else {
-      const [u] = await db
-        .update(users)
-        .set({
-          videoTickets: sql`GREATEST(0, ${users.videoTickets} - 1)`,
-          reservedVideoTickets: sql`GREATEST(0, ${users.reservedVideoTickets} - 1)`,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, params.ownerId))
-        .returning({ videoTickets: users.videoTickets });
-
-      if (u) {
-        await db
-          .insert(creditLedger)
-          .values({
-            userId: params.ownerId,
-            actorId: params.ownerId,
-            eventId: `consume:${gen.id}`,
-            ticketType: "video",
-            delta: -1,
-            balanceBefore: u.videoTickets + 1,
-            balanceAfter: u.videoTickets,
-            reason: `Completed video generation ${gen.id}`,
-          })
-          .onConflictDoNothing();
-      }
+    if (
+      gen.status === "completed" ||
+      gen.status === "failed" ||
+      gen.status === "cancelled"
+    ) {
+      return gen;
     }
-  } else {
+
+    const [updatedGen] = await tx
+      .update(generations)
+      .set({
+        status: params.outcome,
+        errorCode: params.errorCode ?? null,
+        errorMessage: params.errorMessage ?? null,
+        completedAt: params.outcome === "completed" ? new Date() : null,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(generations.id, params.generationId),
+          inArray(generations.status, [
+            "preparing",
+            "queued",
+            "generating",
+            "awaiting_input",
+          ])
+        )
+      )
+      .returning();
+
+    if (!updatedGen) return gen;
+
     if (params.isSimulated) {
       return updatedGen;
     }
 
-    // Failed, cancelled, or text-only: release reservation without consuming ticket.
-    if (gen.mediaType === "image") {
-      await db
-        .update(users)
-        .set({
-          reservedImageTickets: sql`GREATEST(0, ${users.reservedImageTickets} - 1)`,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, params.ownerId));
-    } else {
-      await db
-        .update(users)
-        .set({
-          reservedVideoTickets: sql`GREATEST(0, ${users.reservedVideoTickets} - 1)`,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, params.ownerId));
-    }
-  }
+    const shouldConsume =
+      params.outcome === "completed" && params.consumeTicket !== false;
 
-  return updatedGen;
+    if (shouldConsume) {
+      if (gen.mediaType === "image") {
+        const [u] = await tx
+          .update(users)
+          .set({
+            imageTickets: sql`GREATEST(0, ${users.imageTickets} - 1)`,
+            reservedImageTickets: sql`GREATEST(0, ${users.reservedImageTickets} - 1)`,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, params.ownerId))
+          .returning({ imageTickets: users.imageTickets });
+
+        if (u) {
+          await tx
+            .insert(creditLedger)
+            .values({
+              userId: params.ownerId,
+              actorId: params.ownerId,
+              eventId: `consume:${gen.id}`,
+              ticketType: "image",
+              delta: -1,
+              balanceBefore: u.imageTickets + 1,
+              balanceAfter: u.imageTickets,
+              reason: `Completed image generation ${gen.id}`,
+            })
+            .onConflictDoNothing();
+        }
+      } else {
+        const [u] = await tx
+          .update(users)
+          .set({
+            videoTickets: sql`GREATEST(0, ${users.videoTickets} - 1)`,
+            reservedVideoTickets: sql`GREATEST(0, ${users.reservedVideoTickets} - 1)`,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, params.ownerId))
+          .returning({ videoTickets: users.videoTickets });
+
+        if (u) {
+          await tx
+            .insert(creditLedger)
+            .values({
+              userId: params.ownerId,
+              actorId: params.ownerId,
+              eventId: `consume:${gen.id}`,
+              ticketType: "video",
+              delta: -1,
+              balanceBefore: u.videoTickets + 1,
+              balanceAfter: u.videoTickets,
+              reason: `Completed video generation ${gen.id}`,
+            })
+            .onConflictDoNothing();
+        }
+      }
+    } else {
+      // Failed, cancelled, or text-only: release reservation without consuming ticket.
+      if (gen.mediaType === "image") {
+        await tx
+          .update(users)
+          .set({
+            reservedImageTickets: sql`GREATEST(0, ${users.reservedImageTickets} - 1)`,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, params.ownerId));
+      } else {
+        await tx
+          .update(users)
+          .set({
+            reservedVideoTickets: sql`GREATEST(0, ${users.reservedVideoTickets} - 1)`,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, params.ownerId));
+      }
+    }
+
+    return updatedGen;
+  });
 }

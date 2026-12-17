@@ -20,9 +20,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { StatusBadge } from "../ui/StatusBadge.tsx";
 import { ThemeToggle } from "../ui/ThemeToggle.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
+import { GenerationProgressCard } from "./GenerationProgressCard.tsx";
 
 export interface StudioUserSummary {
   id: string;
@@ -45,6 +47,7 @@ interface ThreadMessage {
   content: string;
   skill: string;
   attachmentName?: string;
+  generation?: GenerationSnapshot;
 }
 
 const STARTERS = [
@@ -98,6 +101,9 @@ export function StudioWorkspace({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [chatTitle, setChatTitle] = useState("Untitled Studio");
+  const [activeConversationId, setActiveConversationId] = useState<
+    string | undefined
+  >(undefined);
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [selectedSkill, setSelectedSkill] = useState<string>(SKILLS[0]);
@@ -109,6 +115,7 @@ export function StudioWorkspace({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const threadContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeStreamRef = useRef<EventSource | null>(null);
 
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const canSend = draft.trim().length > 0 && !sending;
@@ -120,12 +127,81 @@ export function StudioWorkspace({
   }
 
   function handleNewChat() {
+    activeStreamRef.current?.close();
+    activeStreamRef.current = null;
+    setActiveConversationId(undefined);
     setMessages([]);
     setChatTitle("Untitled Studio");
     setDraft("");
     setAttachment(null);
     setMobileMenuOpen(false);
     textareaRef.current?.focus();
+  }
+
+  function replaceGenerationSnapshot(snapshot: GenerationSnapshot) {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.generation?.id === snapshot.id ? { ...m, generation: snapshot } : m
+      )
+    );
+  }
+
+  function subscribeToGeneration(generationId: string) {
+    activeStreamRef.current?.close();
+    const es = new EventSource(`/api/generations/${generationId}/stream`);
+    activeStreamRef.current = es;
+
+    es.addEventListener("snapshot", (event) => {
+      const snapshot = JSON.parse(
+        (event as MessageEvent<string>).data
+      ) as GenerationSnapshot;
+      replaceGenerationSnapshot(snapshot);
+
+      if (
+        snapshot.status === "completed" ||
+        snapshot.status === "failed" ||
+        snapshot.status === "cancelled" ||
+        snapshot.status === "awaiting_input"
+      ) {
+        es.close();
+        if (activeStreamRef.current === es) {
+          activeStreamRef.current = null;
+        }
+        router.refresh();
+      }
+    });
+
+    es.addEventListener("error", () => {
+      es.close();
+      if (activeStreamRef.current === es) {
+        activeStreamRef.current = null;
+      }
+    });
+  }
+
+  async function handleRespondToQuestion(
+    generationId: string,
+    decision: "approve" | "decline",
+    answer?: string
+  ) {
+    const res = await fetch(`/api/generations/${generationId}/respond`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ decision, answer }),
+    });
+    const data = (await res.json()) as {
+      ok: boolean;
+      snapshot?: GenerationSnapshot;
+      message?: string;
+    };
+    if (!data.ok || !data.snapshot) {
+      toast.error(data.message ?? "Could not send response.");
+      return;
+    }
+    replaceGenerationSnapshot(data.snapshot);
+    if (decision === "approve") {
+      subscribeToGeneration(generationId);
+    }
   }
 
   function handleAttachmentChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -153,29 +229,63 @@ export function StudioWorkspace({
     if (!trimmed || sending) return;
 
     setSending(true);
+    const submissionId = crypto.randomUUID();
+
     try {
+      const res = await fetch("/api/generations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: trimmed,
+          skill: selectedSkill,
+          conversationId: activeConversationId,
+          clientSubmissionId: submissionId,
+          mediaType: "image",
+        }),
+      });
+
+      const data = (await res.json()) as {
+        ok: boolean;
+        conversationId?: string;
+        messageId?: string;
+        snapshot?: GenerationSnapshot;
+        message?: string;
+      };
+
+      if (!res.ok || !data.ok || !data.snapshot) {
+        toast.error(
+          data.message ?? "Could not start generation. Your draft is safe."
+        );
+        return;
+      }
+
+      if (data.conversationId) {
+        setActiveConversationId(data.conversationId);
+      }
+
       const userMessage: ThreadMessage = {
-        id: crypto.randomUUID(),
+        id: data.messageId ?? crypto.randomUUID(),
         role: "user",
         content: trimmed,
         skill: selectedSkill,
         attachmentName: attachment?.name,
       };
 
-      const assistantNotice: ThreadMessage = {
-        id: crypto.randomUUID(),
+      const progressMessage: ThreadMessage = {
+        id: `gen:${data.snapshot.id}`,
         role: "assistant",
-        content:
-          "Prompt queued in Studio workspace. Ticket reservation and live fal progress streaming connect in Phases 13–14.",
+        content: "",
         skill: selectedSkill,
+        generation: data.snapshot,
       };
 
-      setMessages((prev) => [...prev, userMessage, assistantNotice]);
+      setMessages((prev) => [...prev, userMessage, progressMessage]);
       if (chatTitle === "Untitled Studio") {
         setChatTitle(trimmed.slice(0, 42));
       }
       setDraft("");
       setAttachment(null);
+      subscribeToGeneration(data.snapshot.id);
     } catch {
       // Preserve draft and attachment if submission fails.
       toast.error("Could not send request. Your draft has been kept.");
@@ -533,27 +643,36 @@ export function StudioWorkspace({
               className="flex-1 overflow-y-auto px-4 sm:px-6 py-6"
             >
               <div className="max-w-[840px] mx-auto space-y-4">
-                {messages.map((msg) => (
-                  <article
-                    key={msg.id}
-                    className={`rounded-xl border border-[var(--border-subtle)] p-4 text-[15px] leading-relaxed ${
-                      msg.role === "user"
-                        ? "bg-[var(--bg-card)] ml-auto max-w-[85%]"
-                        : "bg-[var(--bg-sidebar)] mr-auto max-w-[90%]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 pb-1.5 text-xs text-[var(--text-secondary)]">
-                      <span>{msg.role === "user" ? "You" : "Velora"}</span>
-                      <span>{msg.skill}</span>
-                    </div>
-                    <p className="whitespace-pre-wrap">{msg.content}</p>
-                    {msg.attachmentName ? (
-                      <p className="pt-2 text-xs text-[var(--text-secondary)]">
-                        Reference: {msg.attachmentName}
-                      </p>
-                    ) : null}
-                  </article>
-                ))}
+                {messages.map((msg) =>
+                  msg.generation ? (
+                    <GenerationProgressCard
+                      key={msg.id}
+                      snapshot={msg.generation}
+                      onRespond={handleRespondToQuestion}
+                      onReconnect={subscribeToGeneration}
+                    />
+                  ) : (
+                    <article
+                      key={msg.id}
+                      className={`rounded-xl border border-[var(--border-subtle)] p-4 text-[15px] leading-relaxed ${
+                        msg.role === "user"
+                          ? "bg-[var(--bg-card)] ml-auto max-w-[85%]"
+                          : "bg-[var(--bg-sidebar)] mr-auto max-w-[90%]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-1.5 text-xs text-[var(--text-secondary)]">
+                        <span>{msg.role === "user" ? "You" : "Velora"}</span>
+                        <span>{msg.skill}</span>
+                      </div>
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      {msg.attachmentName ? (
+                        <p className="pt-2 text-xs text-[var(--text-secondary)]">
+                          Reference: {msg.attachmentName}
+                        </p>
+                      ) : null}
+                    </article>
+                  )
+                )}
               </div>
             </main>
 

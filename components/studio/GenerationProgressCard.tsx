@@ -1,0 +1,184 @@
+"use client";
+
+import { Download, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
+import { StatusBadge, type StatusTone } from "../ui/StatusBadge.tsx";
+
+const STATUS_META: Record<
+  GenerationSnapshot["status"],
+  { label: string; tone: StatusTone }
+> = {
+  preparing: { label: "Preparing", tone: "active" },
+  queued: { label: "Queued", tone: "active" },
+  generating: { label: "Generating", tone: "active" },
+  awaiting_input: { label: "Awaiting input", tone: "warning" },
+  completed: { label: "Completed", tone: "success" },
+  failed: { label: "Failed", tone: "error" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+};
+
+export function GenerationProgressCard({
+  snapshot,
+  onRespond,
+  onReconnect,
+}: {
+  snapshot: GenerationSnapshot;
+  onRespond?: (
+    generationId: string,
+    decision: "approve" | "decline",
+    answer?: string
+  ) => Promise<void>;
+  onReconnect?: (generationId: string) => void;
+}) {
+  const [answer, setAnswer] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const isActive =
+    snapshot.status === "preparing" ||
+    snapshot.status === "queued" ||
+    snapshot.status === "generating";
+
+  useEffect(() => {
+    if (!isActive) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [isActive]);
+
+  const startMs = new Date(snapshot.createdAt).getTime();
+  const endMs = snapshot.completedAt
+    ? new Date(snapshot.completedAt).getTime()
+    : nowMs;
+  const elapsedSeconds = Math.max(0, (endMs - startMs) / 1000).toFixed(1);
+
+  const meta = STATUS_META[snapshot.status];
+
+  async function handleAction(decision: "approve" | "decline", choice?: string) {
+    if (!onRespond || submitting) return;
+    setSubmitting(true);
+    try {
+      await onRespond(snapshot.id, decision, choice ?? answer);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <article
+      aria-live="polite"
+      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] p-4 space-y-3 max-w-[90%]"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <StatusBadge tone={meta.tone} label={meta.label} />
+          <span className="text-xs text-[var(--text-secondary)]">
+            {elapsedSeconds}s
+          </span>
+          {snapshot.isSimulated ? (
+            <span className="text-xs text-[var(--text-secondary)]">
+              · Demo mode
+            </span>
+          ) : null}
+        </div>
+        {snapshot.providerResponseId ? (
+          <span className="text-[11px] font-mono text-[var(--text-secondary)]">
+            {snapshot.providerResponseId}
+          </span>
+        ) : null}
+      </div>
+
+      {snapshot.status === "awaiting_input" && snapshot.pendingQuestion ? (
+        <div className="rounded-lg border border-amber-300 dark:border-amber-800/70 bg-amber-100/60 dark:bg-amber-950/40 p-3 space-y-3">
+          <p className="text-sm text-[var(--text-primary)]">
+            {snapshot.pendingQuestion.prompt}
+          </p>
+
+          {snapshot.pendingQuestion.choices?.length ? (
+            <div className="flex flex-wrap gap-2">
+              {snapshot.pendingQuestion.choices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleAction("approve", choice)}
+                  className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
+                >
+                  {choice}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <input
+              type="text"
+              value={answer}
+              onChange={(e) => setAnswer(e.target.value)}
+              placeholder="Optional short answer..."
+              className="w-full h-10 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-sm"
+            />
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleAction("approve")}
+              className="h-9 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-xs font-medium cursor-pointer"
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void handleAction("decline")}
+              className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium cursor-pointer"
+            >
+              Decline
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {snapshot.status === "failed" ? (
+        <div className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-100/70 dark:bg-red-950/50 p-3 flex flex-wrap items-center justify-between gap-2 text-sm text-red-700 dark:text-red-300">
+          <span>
+            {snapshot.errorMessage ?? "Generation could not be completed."}
+          </span>
+          {onReconnect ? (
+            <button
+              type="button"
+              onClick={() => onReconnect(snapshot.id)}
+              className="h-8 px-2.5 rounded-lg border border-red-400/50 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw size={14} aria-hidden="true" />
+              <span>Check status</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {snapshot.asset ? (
+        <div className="space-y-2">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={snapshot.asset.previewUrl}
+              alt={snapshot.prompt}
+              className="w-full max-h-[420px] object-contain"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <a
+              href={snapshot.asset.previewUrl}
+              download={`velora-${snapshot.id.slice(0, 8)}.png`}
+              className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90"
+            >
+              <Download size={14} aria-hidden="true" />
+              <span>Download</span>
+            </a>
+          </div>
+        </div>
+      ) : null}
+    </article>
+  );
+}

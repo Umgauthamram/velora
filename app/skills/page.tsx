@@ -32,7 +32,7 @@ async function SkillsGate() {
         <ThemeToggle />
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-6 py-8 space-y-6">
+      <main className="flex-1 w-full px-6 py-8 space-y-6">
         <div className="space-y-1">
           <h1 className="text-xl font-medium">Creative skill presets</h1>
           <p className="text-sm text-[var(--text-secondary)]">
@@ -41,7 +41,7 @@ async function SkillsGate() {
           </p>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {SKILL_PRESETS.map((skill) => (
             <article
               key={skill.id}

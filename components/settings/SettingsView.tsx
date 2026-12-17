@@ -98,7 +98,7 @@ export function SettingsView({
         <ThemeToggle />
       </header>
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-6 py-8 space-y-6">
+      <main className="flex-1 w-full px-6 py-8 space-y-6">
         <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h1 className="text-lg font-medium">Profile &amp; Preferences</h1>

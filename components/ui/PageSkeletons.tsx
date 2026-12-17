@@ -57,10 +57,10 @@ export function ProjectsSkeleton() {
   return (
     <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
       <HeaderSkeleton title="Projects" />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-8">
+      <main className="flex-1 w-full px-6 py-8 space-y-8">
         <div className="h-10 max-w-md rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)] animate-pulse" />
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[0, 1, 2].map((i) => (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {[0, 1, 2, 3].map((i) => (
             <div
               key={i}
               className="h-56 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse"
@@ -76,12 +76,12 @@ export function SkillsSkeleton() {
   return (
     <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
       <HeaderSkeleton title="Skills" />
-      <main className="flex-1 max-w-5xl w-full mx-auto px-6 py-8 space-y-6">
+      <main className="flex-1 w-full px-6 py-8 space-y-6">
         <div className="space-y-2">
           <div className="h-6 w-48 rounded bg-[var(--bg-card)] animate-pulse" />
           <div className="h-4 w-80 rounded bg-[var(--bg-card)] animate-pulse" />
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {[0, 1, 2, 3, 4].map((i) => (
             <div
               key={i}
@@ -98,7 +98,7 @@ export function SettingsSkeleton() {
   return (
     <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
       <HeaderSkeleton title="Settings" />
-      <main className="flex-1 max-w-2xl w-full mx-auto px-6 py-8 space-y-6">
+      <main className="flex-1 w-full px-6 py-8 space-y-6">
         <div className="h-64 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
         <div className="h-36 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
         <div className="h-32 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
@@ -111,7 +111,7 @@ export function AdminSkeleton() {
   return (
     <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
       <HeaderSkeleton title="Admin" />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-6">
+      <main className="flex-1 w-full px-6 py-8 space-y-6">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[0, 1, 2, 3].map((i) => (
             <div

@@ -169,7 +169,7 @@ export function ProjectsGallery({
         <ThemeToggle />
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 space-y-8">
+      <main className="flex-1 w-full px-6 py-8 space-y-8">
         <form
           onSubmit={handleCreateProject}
           className="flex flex-wrap items-center gap-3"
@@ -226,7 +226,7 @@ export function ProjectsGallery({
                 No items saved in this project yet.
               </div>
             ) : (
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {projectItems.map((item) => (
                   <article
                     key={item.id}
@@ -270,7 +270,7 @@ export function ProjectsGallery({
             </p>
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {projects.map((project) => (
               <article
                 key={project.id}

@@ -1,4 +1,4 @@
-import type { AgentResponseView } from "@fal-ai/client";
+import type { AgentRequest, AgentResponseView } from "@fal-ai/client";
 import { and, eq } from "drizzle-orm";
 import crypto from "node:crypto";
 import { deriveConversationTitle } from "../conversations/title.ts";
@@ -12,11 +12,12 @@ import { assets, conversations, generations, messages } from "../db/schema.ts";
 import {
   answerAgentInput,
   buildAgentAnswerFromUserResponse,
+  buildAgentRequestPayload,
   cancelAgentResponse,
   createAgentConversation,
-  createAgentResponse,
   mapAgentResponseToPlainSnapshot,
   retrieveAgentResponse,
+  submitExactAgentRequest,
   type PendingQuestionPayload,
 } from "../fal/agent.ts";
 import { DEFAULT_IMAGE_MODEL } from "../fal/client.ts";
@@ -387,22 +388,7 @@ export async function startGenerationJob(params: {
       const idempotencyKey = `velora:${gen.id}`;
       const hasSignedReference = Boolean(sourceImageUrl);
 
-      try {
-        const redis = getRedis();
-        await redis.set(
-          redisKey("req", gen.id),
-          JSON.stringify({
-            prompt: guidedPrompt,
-            remoteConversationId,
-            idempotencyKey,
-            hasSignedReference,
-          }),
-          { ex: 60 * 60 * 24 }
-        );
-      } catch {
-        // Non-fatal; DB job record remains authoritative
-      }
-
+      // 1. Resolve or create remote conversation FIRST so the saved retry record has the exact conversation ID
       try {
         if (!remoteConversationId) {
           const remoteConv = await createAgentConversation(conversationTitle);
@@ -415,13 +401,79 @@ export async function startGenerationJob(params: {
             })
             .where(eq(conversations.id, conversationId));
         }
-
-        const agentRes = await createAgentResponse({
-          prompt: guidedPrompt,
-          conversationId: remoteConversationId,
-          idempotencyKey,
-          sourceImageUrl,
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Could not initialize agent conversation.";
+        await settleDailySpend({
+          generationId: gen.id,
+          unbilled: true,
+          outcome: "failed",
         });
+        await finalizeGenerationTicket({
+          generationId: gen.id,
+          ownerId: params.ownerId,
+          outcome: "failed",
+          errorCode: "GEN_002",
+          errorMessage: message,
+        });
+        return {
+          ok: false as const,
+          status: 502,
+          code: "GEN_002",
+          message: "Generation is temporarily unavailable.",
+        };
+      }
+
+      // 2. Build the exact SDK request once with the resolved conversation ID
+      const exactRequest = buildAgentRequestPayload({
+        prompt: guidedPrompt,
+        conversationId: remoteConversationId,
+        sourceImageUrl,
+      });
+
+      // 3. Persist exact request + provider connection + idempotency key BEFORE calling agent.responses.create().
+      //    If recovery state cannot be saved, stop before submitting paid work and clean up reservations.
+      try {
+        const redis = getRedis();
+        await redis.set(
+          redisKey("req", gen.id),
+          JSON.stringify({
+            request: exactRequest,
+            providerConnectionId: gen.providerConnectionId ?? null,
+            idempotencyKey,
+            hasSignedReference,
+          }),
+          { ex: 60 * 60 * 24 }
+        );
+      } catch {
+        await settleDailySpend({
+          generationId: gen.id,
+          unbilled: true,
+          outcome: "failed",
+        });
+        await finalizeGenerationTicket({
+          generationId: gen.id,
+          ownerId: params.ownerId,
+          outcome: "failed",
+          errorCode: "GEN_002",
+          errorMessage: "Could not persist recovery state before submission.",
+        });
+        return {
+          ok: false as const,
+          status: 503,
+          code: "GEN_002",
+          message: "Generation is temporarily unavailable.",
+        };
+      }
+
+      // 4. Submit exact request with server-scoped idempotency key
+      try {
+        const agentRes = await submitExactAgentRequest(
+          exactRequest,
+          idempotencyKey
+        );
 
         let linkedGen: typeof generations.$inferSelect | undefined;
         try {
@@ -436,8 +488,6 @@ export async function startGenerationJob(params: {
             .returning();
           linkedGen = updatedRow;
         } catch {
-          // Provider accepted and returned an ID, but DB write failed:
-          // persist fallback response ID in Redis so recovery resumes the same response without charging $0.
           try {
             const redis = getRedis();
             await redis.set(redisKey("resp_fallback", gen.id), agentRes.id, {
@@ -484,7 +534,6 @@ export async function startGenerationJob(params: {
           };
         }
 
-        // Uncertain acceptance (timeout, lost ack, 5xx): preserve ticket & spend reservations for recovery
         const snap = await buildSnapshot(gen);
         return {
           ok: true as const,
@@ -619,8 +668,8 @@ export async function pollAndAdvanceGeneration(
         const reqRaw = await redis.get<string>(redisKey("req", gen.id));
         if (reqRaw) {
           const saved = JSON.parse(reqRaw) as {
-            prompt: string;
-            remoteConversationId: string | null;
+            request: AgentRequest;
+            providerConnectionId: string | null;
             idempotencyKey: string;
             hasSignedReference: boolean;
           };
@@ -641,11 +690,10 @@ export async function pollAndAdvanceGeneration(
             return buildSnapshot(failed ?? gen);
           }
 
-          const replayed = await createAgentResponse({
-            prompt: saved.prompt,
-            conversationId: saved.remoteConversationId,
-            idempotencyKey: saved.idempotencyKey,
-          });
+          const replayed = await submitExactAgentRequest(
+            saved.request,
+            saved.idempotencyKey
+          );
           responseId = replayed.id;
           await db
             .update(generations)

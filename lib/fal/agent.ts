@@ -4,6 +4,7 @@ import type {
   AgentConversation,
   AgentInputContent,
   AgentInputRequest,
+  AgentRequest,
   AgentResponseView,
 } from "@fal-ai/client";
 import { createServerAgentClient } from "./client.ts";
@@ -102,6 +103,48 @@ export function buildAgentInputContent(params: {
   return content;
 }
 
+export function buildAgentRequestPayload(params: {
+  prompt: string;
+  conversationId?: string | null;
+  skills?: string[];
+  sourceImageUrl?: string | null;
+  sourceArtifactId?: string | null;
+  onAmbiguity?: "ask";
+}): AgentRequest {
+  const content = buildAgentInputContent({
+    prompt: params.prompt,
+    sourceImageUrl: params.sourceImageUrl,
+    sourceArtifactId: params.sourceArtifactId,
+  });
+
+  return {
+    input: [
+      {
+        role: "user",
+        content,
+      },
+    ],
+    ...(params.conversationId ? { conversation: params.conversationId } : {}),
+    fal: {
+      on_ambiguity: params.onAmbiguity ?? "ask",
+      ...(params.skills && params.skills.length > 0
+        ? { skills: params.skills }
+        : {}),
+    },
+  };
+}
+
+export async function submitExactAgentRequest(
+  request: AgentRequest,
+  idempotencyKey?: string
+): Promise<AgentResponseView> {
+  const agent = createServerAgentClient();
+  return agent.responses.create(
+    request,
+    idempotencyKey ? { idempotencyKey } : undefined
+  );
+}
+
 export async function createAgentResponse(params: {
   prompt: string;
   conversationId?: string | null;
@@ -111,33 +154,8 @@ export async function createAgentResponse(params: {
   sourceArtifactId?: string | null;
   onAmbiguity?: "ask";
 }): Promise<AgentResponseView> {
-  const agent = createServerAgentClient();
-  const content = buildAgentInputContent({
-    prompt: params.prompt,
-    sourceImageUrl: params.sourceImageUrl,
-    sourceArtifactId: params.sourceArtifactId,
-  });
-
-  return agent.responses.create(
-    {
-      input: [
-        {
-          role: "user",
-          content,
-        },
-      ],
-      ...(params.conversationId ? { conversation: params.conversationId } : {}),
-      fal: {
-        on_ambiguity: params.onAmbiguity ?? "ask",
-        ...(params.skills && params.skills.length > 0
-          ? { skills: params.skills }
-          : {}),
-      },
-    },
-    params.idempotencyKey
-      ? { idempotencyKey: params.idempotencyKey }
-      : undefined
-  );
+  const request = buildAgentRequestPayload(params);
+  return submitExactAgentRequest(request, params.idempotencyKey);
 }
 
 export async function retrieveAgentResponse(

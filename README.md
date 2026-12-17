@@ -27,7 +27,7 @@
   - Atomic ticket reservation + `generations_one_active_per_user_uidx` partial unique index in Neon, plus integer `microUSD` daily spend cap (`lib/generations/budget.ts`, UTC reset) and explicit Demo mode (`sim:...`) consuming zero real tickets/budget.
   - Role-gated `/admin` console with `credit_ledger` grants, user suspension/revocation, cached `/api/admin/provider` probe & global generation pause toggle, and fail-closed Upstash Ratelimit guards (`auth`, `generation`, `write`, `read`, `admin`).
 
-> **Current Provider Access Note (Verified in Phase 32):** Probing `agent.models.listAgentModels()` with the currently configured `FAL_KEY` returned `This API key requires the AGENT preset permissions`, and `AI_DAILY_BUDGET_USD` is set to `0.00`. Live Agent SDK media execution requires regenerating `FAL_KEY` with the **AGENT** preset and funding/authorizing a positive `AI_DAILY_BUDGET_USD`. Until then, unfunded/unconfigured runs execute in visibly labeled **Demo mode**.
+> **Current Provider Access Note (Zero Paid fal Usage):** Velora implements the official fal Agent SDK integration (`@fal-ai/client@1.11.0-alpha.4`). We tested the first-turn recovery and accounting with SDK fixtures and verified the Studio media workflow using the labeled demo path (consuming zero real tickets and zero monetary spend). Live fal Agent generation was not verified (`FAL_KEY` lacks `AGENT` preset permissions and `AI_DAILY_BUDGET_USD=0.00`).
 
 ---
 

@@ -799,7 +799,7 @@ export function StudioWorkspace({
                     key={starter.title}
                     type="button"
                     onClick={() => handleSelectStarter(starter)}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 hover:border-[var(--accent-brand)] transition-colors cursor-pointer space-y-1"
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 transition-all duration-200 ease-out hover:scale-[1.03] hover:bg-[#E8F4F4] dark:hover:bg-[#1B2526] hover:border-[var(--accent-brand)] cursor-pointer space-y-1"
                   >
                     <p className="text-sm font-medium text-[var(--text-primary)]">
                       {starter.title}

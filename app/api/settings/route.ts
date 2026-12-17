@@ -1,0 +1,74 @@
+import { eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import {
+  assertSameOrigin,
+  requireActiveSession,
+} from "../../../lib/auth/session.ts";
+import { getDb } from "../../../lib/db/index.ts";
+import { users } from "../../../lib/db/schema.ts";
+
+export async function PATCH(request: Request) {
+  if (!assertSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, code: "AUTH_003", message: "Invalid request origin." },
+      { status: 403 }
+    );
+  }
+
+  const session = await requireActiveSession();
+  if (!session.ok) {
+    return NextResponse.json(
+      { ok: false, code: "AUTH_001", message: session.message },
+      { status: session.reason === "SERVICE_UNAVAILABLE" ? 503 : 401 }
+    );
+  }
+
+  const body = (await request.json()) as {
+    displayName?: string;
+    theme?: string;
+  };
+
+  const updates: {
+    displayName?: string;
+    theme?: "dark" | "light" | "system";
+    updatedAt: Date;
+  } = { updatedAt: new Date() };
+
+  if (typeof body.displayName === "string") {
+    const trimmed = body.displayName.trim();
+    if (!trimmed || trimmed.length > 80) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "INPUT_001",
+          message: "Display name must be between 1 and 80 characters.",
+        },
+        { status: 422 }
+      );
+    }
+    updates.displayName = trimmed;
+  }
+
+  if (
+    body.theme === "dark" ||
+    body.theme === "light" ||
+    body.theme === "system"
+  ) {
+    updates.theme = body.theme;
+  }
+
+  const db = getDb();
+  const [updated] = await db
+    .update(users)
+    .set(updates)
+    .where(eq(users.id, session.user.id))
+    .returning();
+
+  return NextResponse.json({
+    ok: true,
+    user: {
+      displayName: updated.displayName,
+      theme: updated.theme,
+    },
+  });
+}

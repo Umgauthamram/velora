@@ -494,7 +494,7 @@ export function StudioWorkspace({
           </Link>
 
           <Link
-            href="/studio?view=settings"
+            href="/settings"
             onClick={() => setMobileMenuOpen(false)}
             className="h-10 px-3 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-card)] text-sm flex items-center gap-2.5 transition-colors"
           >

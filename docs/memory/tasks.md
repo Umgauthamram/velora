@@ -1,10 +1,10 @@
 # Project Tasks & Milestones
 
 ## Active Tasks
-- [x] Phase 01–17: Foundation, fal isolation, storage, ownership, Google OAuth, Gmail OTP, Redis sessions, visual language, Landing, Studio, tickets, SSE stream, uploads, refresh recovery, image edit & compare
-- [x] Phase 18: Private projects (`/projects`, `/api/projects`, `/api/projects/[id]`, `SaveToProjectModal.tsx`)
-- [ ] Phase 19: User settings (`/settings`) & Log out everywhere
-- [ ] Phase 20–21: Skills presets & budget-gated video animation
+- [x] Phase 01–18: Foundation, fal isolation, storage, ownership, Google OAuth, Gmail OTP, Redis sessions, visual language, Landing, Studio, tickets, SSE stream, uploads, refresh recovery, image edit & compare, private projects
+- [x] Phase 19: User settings (`/settings`, `PATCH /api/settings`, display name, theme preference, allowance, Log out everywhere)
+- [ ] Phase 20: Skills presets (`/skills`)
+- [ ] Phase 21: Budget-gated video animation
 
 ## Backlog
 - [ ] Phase 22–27: Admin panel, grant ledger, provider balance/switching, rate limiting, and error handling

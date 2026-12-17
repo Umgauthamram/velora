@@ -73,6 +73,47 @@ export function GenerationProgressCard({
 
   const meta = STATUS_META[snapshot.status];
 
+  function getDownloadFilename(mimeType: string, id: string) {
+    const ext = mimeType.includes("video")
+      ? "mp4"
+      : mimeType.includes("svg")
+        ? "svg"
+        : mimeType.includes("webp")
+          ? "webp"
+          : mimeType.includes("jpeg")
+            ? "jpg"
+            : "png";
+    return `velora-${id.slice(0, 8)}.${ext}`;
+  }
+
+  async function handleDownload(url: string, mimeType: string, id: string) {
+    const filename = getDownloadFilename(mimeType, id);
+    if (url.startsWith("data:")) {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return;
+    }
+
+    try {
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch {
+      window.open(url, "_blank", "noopener,noreferrer");
+    }
+  }
+
   async function handleAction(decision: "approve" | "decline", choice?: string) {
     if (!onRespond || submitting) return;
     setSubmitting(true);
@@ -242,14 +283,24 @@ export function GenerationProgressCard({
                 <span>Save</span>
               </button>
             ) : null}
-            <a
-              href={snapshot.asset.previewUrl}
-              download={`velora-${snapshot.id.slice(0, 8)}.png`}
-              className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90"
+            <button
+              type="button"
+              onClick={() =>
+                void handleDownload(
+                  snapshot.asset!.previewUrl,
+                  snapshot.asset!.mimeType,
+                  snapshot.id
+                )
+              }
+              className="h-9 px-3.5 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
             >
               <Download size={14} aria-hidden="true" />
-              <span>Download</span>
-            </a>
+              <span>
+                {snapshot.mediaType === "video"
+                  ? "Download video"
+                  : "Download image"}
+              </span>
+            </button>
           </div>
         </div>
       ) : null}

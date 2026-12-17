@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { StudioWorkspace } from "../../components/studio/StudioWorkspace.tsx";
 import { requireActiveSession } from "../../lib/auth/session.ts";
 import { listOwnedConversations } from "../../lib/db/ownership.ts";
+import { getBudgetStatus } from "../../lib/generations/tickets.ts";
 
 async function StudioGate() {
   const session = await requireActiveSession();
@@ -61,6 +62,7 @@ async function StudioGate() {
   }
 
   const recent = await listOwnedConversations(session.user.id, 15);
+  const budget = getBudgetStatus();
 
   return (
     <StudioWorkspace
@@ -77,6 +79,10 @@ async function StudioGate() {
           0,
           session.user.videoTickets - session.user.reservedVideoTickets
         ),
+      }}
+      budget={{
+        videoEnabled: budget.videoEnabled,
+        videoDisabledReason: budget.videoDisabledReason,
       }}
       recentConversations={recent.map((c) => ({
         id: c.id,

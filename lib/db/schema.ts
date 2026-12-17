@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const userRoleEnum = pgEnum("user_role", [
   "user",
@@ -196,6 +197,11 @@ export const generations = pgTable(
       table.providerConnectionId,
       table.providerResponseId
     ),
+    uniqueIndex("generations_one_active_per_user_uidx")
+      .on(table.ownerId)
+      .where(
+        sql`${table.status} IN ('preparing', 'queued', 'generating', 'awaiting_input')`
+      ),
     index("generations_owner_updated_idx").on(table.ownerId, table.updatedAt),
   ]
 );

@@ -87,9 +87,11 @@ const SKILLS = [
 
 export function StudioWorkspace({
   user,
+  budget,
   recentConversations,
 }: {
   user: StudioUserSummary;
+  budget: { videoEnabled: boolean; videoDisabledReason: string | null };
   recentConversations: StudioConversationSummary[];
 }) {
   const router = useRouter();
@@ -466,10 +468,17 @@ export function StudioWorkspace({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <StatusBadge
-              tone="neutral"
-              label={`Images: ${user.imageTickets} · Videos: ${user.videoTickets}`}
-            />
+            <span
+              title={budget.videoDisabledReason ?? undefined}
+              className="hidden sm:inline-flex"
+            >
+              <StatusBadge
+                tone="neutral"
+                label={`Images: ${user.imageTickets} · Videos: ${
+                  budget.videoEnabled ? user.videoTickets : "Disabled"
+                }`}
+              />
+            </span>
             <ThemeToggle />
             <button
               type="button"

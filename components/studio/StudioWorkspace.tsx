@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { LoadedConversationThread } from "../../lib/conversations/history.ts";
@@ -101,8 +101,10 @@ export function StudioWorkspace({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const initialPreset = initialSkillId
-    ? findSkillPreset(initialSkillId)
+  const searchParams = useSearchParams();
+  const effectiveSkillId = searchParams.get("skill") ?? initialSkillId;
+  const initialPreset = effectiveSkillId
+    ? findSkillPreset(effectiveSkillId)
     : undefined;
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

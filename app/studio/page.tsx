@@ -79,6 +79,7 @@ async function StudioGate({
 
   return (
     <StudioWorkspace
+      key={skillId ?? "default"}
       user={{
         id: session.user.id,
         email: session.user.email,

@@ -3,14 +3,19 @@
 import {
   FolderKanban,
   Menu,
-  MessageSquare,
+  MessageSquareDot,
+  MoreVertical,
   PanelLeftClose,
   Paperclip,
+  Pencil,
+  Pin,
   Plus,
   Send,
   Settings,
+  Share2,
   Shield,
   Sparkles,
+  Trash2,
   Wand2,
   X,
 } from "lucide-react";
@@ -147,6 +152,15 @@ export function StudioWorkspace({
   const [streamDisconnectedId, setStreamDisconnectedId] = useState<
     string | null
   >(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [unreadIds, setUnreadIds] = useState<string[]>([]);
+  const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const [renamedTitles, setRenamedTitles] = useState<Record<string, string>>(
+    {}
+  );
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const threadContainerRef = useRef<HTMLDivElement | null>(null);
@@ -155,6 +169,104 @@ export function StudioWorkspace({
 
   const isAdmin = user.role === "admin" || user.role === "super_admin";
   const canSend = draft.trim().length > 0 && !sending;
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    function handleCloseMenu() {
+      setOpenMenuId(null);
+    }
+    window.addEventListener("click", handleCloseMenu);
+    return () => window.removeEventListener("click", handleCloseMenu);
+  }, [openMenuId]);
+
+  const sortedConversations = recentConversations
+    .filter((c) => !deletedIds.includes(c.id))
+    .map((c) => ({
+      ...c,
+      title: renamedTitles[c.id] ?? c.title,
+    }))
+    .sort((a, b) => {
+      const aPinned = pinnedIds.includes(a.id) ? 1 : 0;
+      const bPinned = pinnedIds.includes(b.id) ? 1 : 0;
+      return bPinned - aPinned;
+    });
+
+  async function handleShareConversation(convId: string) {
+    const url = `${window.location.origin}/studio?chat=${convId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Conversation link copied.");
+    } catch {
+      toast.info(url);
+    }
+    setOpenMenuId(null);
+  }
+
+  function handleTogglePin(convId: string) {
+    setPinnedIds((prev) =>
+      prev.includes(convId) ? prev.filter((id) => id !== convId) : [...prev, convId]
+    );
+    setOpenMenuId(null);
+  }
+
+  function handleMarkUnread(convId: string) {
+    setUnreadIds((prev) =>
+      prev.includes(convId) ? prev : [...prev, convId]
+    );
+    setOpenMenuId(null);
+  }
+
+  async function handleSubmitRename(convId: string) {
+    const trimmed = renameDraft.trim();
+    if (!trimmed) {
+      setRenamingId(null);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/conversations/${convId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: trimmed }),
+      });
+      const data = (await res.json()) as { ok: boolean; title?: string; message?: string };
+      if (!res.ok || !data.ok) {
+        toast.error(data.message ?? "Could not rename conversation.");
+        return;
+      }
+      setRenamedTitles((prev) => ({ ...prev, [convId]: trimmed }));
+      if (activeConversationId === convId) {
+        setChatTitle(trimmed);
+      }
+      router.refresh();
+      toast.success("Conversation renamed.");
+    } catch {
+      toast.error("Could not rename conversation.");
+    } finally {
+      setRenamingId(null);
+    }
+  }
+
+  async function handleDeleteConversation(convId: string) {
+    setOpenMenuId(null);
+    try {
+      const res = await fetch(`/api/conversations/${convId}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json()) as { ok: boolean; message?: string };
+      if (!res.ok || !data.ok) {
+        toast.error(data.message ?? "Could not delete conversation.");
+        return;
+      }
+      setDeletedIds((prev) => [...prev, convId]);
+      if (activeConversationId === convId) {
+        handleNewChat();
+      }
+      router.refresh();
+      toast.success("Conversation deleted.");
+    } catch {
+      toast.error("Could not delete conversation.");
+    }
+  }
 
   useEffect(() => {
     const activeGen = initialConversation?.items.find(
@@ -599,32 +711,146 @@ export function StudioWorkspace({
               <span>New chat</span>
             </button>
           </div>
-          {recentConversations.length === 0 ? (
+          {sortedConversations.length === 0 ? (
             <p className="px-2 text-xs text-[var(--text-secondary)]">
               No recent chats yet.
             </p>
           ) : (
             <ul className="space-y-1">
-              {recentConversations.map((conv) => {
+              {sortedConversations.map((conv) => {
                 const isActiveChat = activeConversationId === conv.id;
+                const isPinned = pinnedIds.includes(conv.id);
+                const isUnread = unreadIds.includes(conv.id);
+                const isRenaming = renamingId === conv.id;
+                const isMenuOpen = openMenuId === conv.id;
                 return (
-                  <li key={conv.id}>
-                    <button
-                      type="button"
-                      onClick={() => void handleLoadConversation(conv.id)}
-                      className={`w-full h-9 px-3 rounded-full text-left text-xs flex items-center gap-2 truncate cursor-pointer transition-colors ${
-                        isActiveChat
-                          ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
-                      }`}
-                    >
-                      <MessageSquare
-                        size={14}
-                        className="shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{conv.title}</span>
-                    </button>
+                  <li key={conv.id} className="relative group">
+                    {isRenaming ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void handleSubmitRename(conv.id);
+                        }}
+                        className="px-2 py-1"
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          value={renameDraft}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => void handleSubmitRename(conv.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Escape") setRenamingId(null);
+                          }}
+                          className="w-full h-8 rounded-lg border border-[var(--accent-brand)] bg-[var(--bg-card)] px-2.5 text-xs text-[var(--text-primary)] focus:outline-none"
+                        />
+                      </form>
+                    ) : (
+                      <div
+                        className={`w-full h-9 pl-3 pr-1.5 rounded-full text-xs flex items-center justify-between gap-1 transition-colors ${
+                          isActiveChat
+                            ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
+                            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUnreadIds((prev) =>
+                              prev.filter((id) => id !== conv.id)
+                            );
+                            void handleLoadConversation(conv.id);
+                          }}
+                          className="flex-1 min-w-0 text-left flex items-center gap-1.5 truncate cursor-pointer h-full"
+                        >
+                          {isUnread ? (
+                            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-brand)] shrink-0" />
+                          ) : null}
+                          {isPinned ? (
+                            <Pin
+                              size={11}
+                              className="shrink-0 text-[var(--accent-brand)]"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                          <span className="truncate">{conv.title}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          aria-label="Conversation actions"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuId(isMenuOpen ? null : conv.id);
+                          }}
+                          className={`h-7 w-7 rounded-full inline-flex items-center justify-center shrink-0 transition-opacity cursor-pointer hover:bg-black/10 dark:hover:bg-white/10 ${
+                            isMenuOpen
+                              ? "opacity-100"
+                              : "opacity-0 group-hover:opacity-100 focus:opacity-100"
+                          }`}
+                        >
+                          <MoreVertical size={14} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+
+                    {isMenuOpen ? (
+                      <div
+                        role="menu"
+                        onClick={(e) => e.stopPropagation()}
+                        className="absolute right-1 top-10 z-30 w-48 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-menu)] shadow-xl p-1.5 space-y-0.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleShareConversation(conv.id)}
+                          className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-[var(--text-primary)] hover:bg-zinc-200/60 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Share2 size={14} aria-hidden="true" />
+                          <span>Share conversation</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleTogglePin(conv.id)}
+                          className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-[var(--text-primary)] hover:bg-zinc-200/60 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Pin size={14} aria-hidden="true" />
+                          <span>{isPinned ? "Unpin" : "Pin"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setRenameDraft(conv.title);
+                            setRenamingId(conv.id);
+                          }}
+                          className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-[var(--text-primary)] hover:bg-zinc-200/60 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <Pencil size={14} aria-hidden="true" />
+                          <span>Rename</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => handleMarkUnread(conv.id)}
+                          className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-[var(--text-primary)] hover:bg-zinc-200/60 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          <MessageSquareDot size={14} aria-hidden="true" />
+                          <span>Mark as unread</span>
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleDeleteConversation(conv.id)}
+                          className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-red-500 hover:bg-red-500/10 cursor-pointer"
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    ) : null}
                   </li>
                 );
               })}

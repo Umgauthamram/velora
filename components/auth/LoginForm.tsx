@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CrowdCanvas } from "../ui/CrowdCanvas.tsx";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
 
 const ERROR_MESSAGES: Record<string, string> = {
@@ -117,21 +118,13 @@ export function LoginForm({
         </section>
 
         <section className="order-2 lg:order-1 hidden sm:block">
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6 space-y-4">
-            <div className="aspect-[4/3] rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] flex flex-col items-center justify-center p-8 text-center space-y-3">
-              <VeloraLogo size={44} />
-              <p className="text-lg font-medium text-[var(--text-primary)]">
-                Imagine in motion.
-              </p>
-              <p className="text-sm text-[var(--text-secondary)] max-w-sm">
-                Create images and videos, refine lighting and framing, and keep
-                your iterations organized in private projects.
-              </p>
-            </div>
-            <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-              <span>Create → Refine → Animate</span>
-              <span>Private workspace</span>
-            </div>
+          <div className="relative h-[460px] w-full rounded-2xl overflow-hidden bg-white border border-[var(--border-subtle)]">
+            <CrowdCanvas
+              src="/images/peeps/all-peeps.png"
+              rows={15}
+              cols={7}
+              className="absolute inset-0 h-full w-full"
+            />
           </div>
         </section>
       </main>

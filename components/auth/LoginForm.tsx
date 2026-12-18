@@ -32,23 +32,23 @@ export function LoginForm({
     : null;
 
   return (
-    <div className="relative min-h-screen bg-white dark:bg-[#090B0C] text-[var(--text-primary)] flex flex-col overflow-hidden">
+    <div className="relative min-h-screen bg-[#090B0C] text-[#F4F6F6] flex flex-col overflow-hidden">
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-white/95 dark:bg-[#090B0C]"
+        className="pointer-events-none fixed inset-0 z-0 bg-[#090B0C]"
       >
         <CrowdCanvas
           src="/images/peeps/all-peeps.png"
           rows={15}
           cols={7}
-          className="absolute bottom-0 left-0 h-[90vh] w-full opacity-90 dark:opacity-25 dark:invert"
+          className="absolute bottom-0 left-0 h-[90vh] w-full opacity-30 invert"
         />
       </div>
 
-      <header className="relative z-10 h-15 border-b border-[var(--border-subtle)] bg-[var(--bg-workspace)]/80 backdrop-blur-md px-6 flex items-center justify-between">
+      <header className="relative z-10 h-15 border-b border-[#293031] bg-[#090B0C]/80 backdrop-blur-md px-6 flex items-center justify-between">
         <Link
           href="/"
-          className="flex items-center gap-2.5 text-[var(--text-primary)] font-medium tracking-tight"
+          className="flex items-center gap-2.5 text-[#F4F6F6] font-medium tracking-tight"
         >
           <VeloraLogo size={24} />
           <span>Velora</span>
@@ -56,7 +56,7 @@ export function LoginForm({
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            className="text-sm text-[#A3ADAE] hover:text-[#F4F6F6] transition-colors"
           >
             Back home
           </Link>
@@ -64,7 +64,7 @@ export function LoginForm({
       </header>
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-10">
-        <section className="w-full max-w-md bg-[var(--bg-card)]/92 backdrop-blur-md border border-[var(--border-subtle)] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+        <section className="w-full max-w-md bg-[#15191A]/92 backdrop-blur-md border border-[#293031] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
           <div className="space-y-2">
             <h1 className="text-2xl font-medium tracking-tight text-[var(--text-primary)]">
               Sign in to Velora

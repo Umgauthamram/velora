@@ -1,4 +1,5 @@
 import type { AgentRequest, AgentResponseView } from "@fal-ai/client";
+import { assets, messages } from "../lib/db/schema.ts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -11,6 +12,7 @@ const {
   mockCreateAgentConversation,
   mockSubmitExactAgentRequest,
   mockRetrieveAgentResponse,
+  mockAnswerAgentInput,
   mockGetOwnedGeneration,
   dbState,
 } = vi.hoisted(() => ({
@@ -23,6 +25,7 @@ const {
   mockCreateAgentConversation: vi.fn(),
   mockSubmitExactAgentRequest: vi.fn(),
   mockRetrieveAgentResponse: vi.fn(),
+  mockAnswerAgentInput: vi.fn(),
   mockGetOwnedGeneration: vi.fn(),
   dbState: {
     conversations: new Map<string, Record<string, unknown>>(),
@@ -90,6 +93,7 @@ vi.mock("../lib/fal/agent.ts", async () => {
       mockSubmitExactAgentRequest(...args),
     retrieveAgentResponse: (...args: unknown[]) =>
       mockRetrieveAgentResponse(...args),
+    answerAgentInput: (...args: unknown[]) => mockAnswerAgentInput(...args),
   };
 });
 
@@ -130,25 +134,42 @@ vi.mock("../lib/db/index.ts", () => ({
       set: (vals: Record<string, unknown>) => ({
         where: () => {
           const gen = dbState.generations.get("gen_local_1");
-          if (gen && ("providerResponseId" in vals || "status" in vals)) {
-            Object.assign(gen, vals);
+          // Simulate atomic WHERE status = 'awaiting_input' claim when transitioning to generating
+          let claimed: Record<string, unknown> | undefined = gen;
+          if (
+            gen &&
+            vals.status === "generating" &&
+            gen.status !== "awaiting_input"
+          ) {
+            claimed = undefined;
+          }
+          if (claimed && ("providerResponseId" in vals || "status" in vals)) {
+            Object.assign(claimed, vals);
+          }
+          const msg = dbState.messages.get("msg_local_1");
+          if (msg && "pendingQuestion" in vals) {
+            msg.pendingQuestion = vals.pendingQuestion;
           }
           const conv = dbState.conversations.get("conv_local_1");
           if (conv && "remoteConversationId" in vals) {
             Object.assign(conv, vals);
           }
           return {
-            returning: async () => (gen ? [gen] : []),
+            returning: async () => (claimed ? [claimed] : []),
           };
         },
       }),
     }),
     select: () => ({
-      from: () => ({
+      from: (table: unknown) => ({
         where: () => ({
           limit: async () => {
-            if (dbState.assets.length > 0) {
-              return [dbState.assets[0]];
+            if (table === messages) {
+              const msg = dbState.messages.get("msg_local_1");
+              return msg ? [{ pendingQuestion: msg.pendingQuestion }] : [];
+            }
+            if (table === assets) {
+              return dbState.assets.length > 0 ? [dbState.assets[0]] : [];
             }
             return [];
           },
@@ -159,9 +180,14 @@ vi.mock("../lib/db/index.ts", () => ({
 }));
 
 import {
+  buildAgentRequestPayload,
+  DEFAULT_TEXT_TO_IMAGE_MODEL,
+} from "../lib/fal/agent.ts";
+import {
   extractCostClassification,
   isConfirmedProviderRejection,
   pollAndAdvanceGeneration,
+  respondToGenerationQuestion,
   startGenerationJob,
 } from "../lib/generations/runner.ts";
 import {
@@ -453,5 +479,130 @@ describe("first-turn replay, recovery & spending bounds", () => {
       process.env.SUPER_ADMIN_EMAIL = origSuper;
       process.env.ALLOW_UNBOUNDED_AGENT_SPEND = origUnbounded;
     }
+  });
+
+  it("scopes generation_settings_overrides to fal-ai/flux/schnell with reviewBeforeGenerating, pauses before generating, and blocks duplicate approvals", async () => {
+    const req = buildAgentRequestPayload({
+      prompt: "Create one product photograph.",
+      conversationId: "fal_conv_review",
+    });
+
+    expect(req.fal?.generation_settings_overrides).toEqual({
+      groups: {
+        "text-to-image": { model: DEFAULT_TEXT_TO_IMAGE_MODEL },
+      },
+      preferredModels: {
+        "text-to-image": DEFAULT_TEXT_TO_IMAGE_MODEL,
+      },
+      reviewBeforeGenerating: true,
+    });
+
+    mockCreateAgentConversation.mockResolvedValueOnce({
+      id: "fal_conv_review",
+      title: "Review test",
+      active_response_ids: [],
+    });
+
+    mockSubmitExactAgentRequest.mockResolvedValueOnce({
+      id: "resp_awaiting_1",
+      status: "in_progress",
+      error: null,
+      output: [
+        {
+          id: "msg_plan_1",
+          type: "message",
+          role: "assistant",
+          status: "in_progress",
+          content: [
+            {
+              id: "plan_1",
+              type: "fal.block",
+              kind: "plan",
+              revision: 1,
+              fallback_text: "Generate 1 image with fal-ai/flux/schnell",
+              data: {
+                title: "Image generation plan",
+                steps: [
+                  {
+                    id: "step_1",
+                    label: "Generate 1 product image",
+                    endpoint_id: "fal-ai/flux/schnell",
+                    model_pinned: true,
+                    requires_approval: true,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+      usage: {
+        cost: { currency: "USD", estimated: 0.003 },
+      },
+      fal: {
+        conversation_id: "fal_conv_review",
+        phase: "waiting_for_input",
+        sequence_number: 2,
+        pending_input_ids: ["inp_approve_1"],
+        final_artifact_ids: [],
+      },
+      output_text: "",
+      artifacts: [],
+      final_artifacts: [],
+      pending_inputs: [
+        {
+          id: "inp_approve_1",
+          type: "fal.input_request",
+          status: "pending",
+          prompt: "Approve generating 1 image with fal-ai/flux/schnell?",
+          kind: "approval",
+          target: { item_id: "plan_1", revision: 1 },
+          accepted_answers: ["approve", "reject"],
+        },
+      ],
+    });
+
+    const started = await startGenerationJob({
+      ownerId: "user_1",
+      ownerEmail: "smoke@example.com",
+      prompt: "Create one product photograph.",
+      clientSubmissionId: "sub_review_1",
+      mediaType: "image",
+    });
+
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    expect(started.snapshot.status).toBe("awaiting_input");
+    expect(started.snapshot.pendingQuestion?.kind).toBe("approval");
+    expect(started.snapshot.pendingQuestion?.description).toContain(
+      "fal-ai/flux/schnell"
+    );
+    expect(started.snapshot.pendingQuestion?.description).toContain(
+      "Estimated cost: $0.0030"
+    );
+
+    // Concurrent duplicate approvals must authorize at most ONE answerAgentInput call
+    mockAnswerAgentInput.mockResolvedValueOnce(
+      makeCompletedImageView({ id: "resp_awaiting_1" })
+    );
+
+    await Promise.all([
+      respondToGenerationQuestion({
+        generationId: "gen_local_1",
+        ownerId: "user_1",
+        ownerEmail: "smoke@example.com",
+        decision: "approve",
+      }),
+      respondToGenerationQuestion({
+        generationId: "gen_local_1",
+        ownerId: "user_1",
+        ownerEmail: "smoke@example.com",
+        decision: "approve",
+      }),
+    ]);
+
+    expect(mockAnswerAgentInput).toHaveBeenCalledTimes(1);
+    expect(mockFinalizeGenerationTicket).toHaveBeenCalledTimes(1);
   });
 });

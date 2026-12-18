@@ -4,6 +4,8 @@ import type {
   AgentConversation,
   AgentInputContent,
   AgentInputRequest,
+  AgentOutputItem,
+  AgentPlanBlock,
   AgentRequest,
   AgentResponseView,
 } from "@fal-ai/client";
@@ -103,6 +105,8 @@ export function buildAgentInputContent(params: {
   return content;
 }
 
+export const DEFAULT_TEXT_TO_IMAGE_MODEL = "fal-ai/flux/schnell";
+
 export function buildAgentRequestPayload(params: {
   prompt: string;
   conversationId?: string | null;
@@ -110,12 +114,18 @@ export function buildAgentRequestPayload(params: {
   sourceImageUrl?: string | null;
   sourceArtifactId?: string | null;
   onAmbiguity?: "ask";
+  preferredTextToImageModel?: string;
+  reviewBeforeGenerating?: boolean;
 }): AgentRequest {
   const content = buildAgentInputContent({
     prompt: params.prompt,
     sourceImageUrl: params.sourceImageUrl,
     sourceArtifactId: params.sourceArtifactId,
   });
+
+  const targetModel =
+    params.preferredTextToImageModel ?? DEFAULT_TEXT_TO_IMAGE_MODEL;
+  const reviewBeforeGenerating = params.reviewBeforeGenerating ?? true;
 
   return {
     input: [
@@ -127,6 +137,17 @@ export function buildAgentRequestPayload(params: {
     ...(params.conversationId ? { conversation: params.conversationId } : {}),
     fal: {
       on_ambiguity: params.onAmbiguity ?? "ask",
+      generation_settings_overrides: {
+        groups: {
+          "text-to-image": {
+            model: targetModel,
+          },
+        },
+        preferredModels: {
+          "text-to-image": targetModel,
+        },
+        reviewBeforeGenerating,
+      },
       ...(params.skills && params.skills.length > 0
         ? { skills: params.skills }
         : {}),
@@ -312,7 +333,9 @@ export function mapAgentStatusToGenerationStatus(
 }
 
 export function mapPendingInputToQuestion(
-  input: AgentInputRequest | undefined
+  input: AgentInputRequest | undefined,
+  outputItems?: AgentOutputItem[],
+  estimatedCostUsd?: number | null
 ): PendingQuestionPayload | null {
   if (!input) return null;
 
@@ -343,10 +366,55 @@ export function mapPendingInputToQuestion(
   }
 
   if (input.kind === "approval") {
+    const detailParts: string[] = [];
+    const targetItem = outputItems?.find(
+      (item) => "id" in item && item.id === input.target.item_id
+    );
+
+    let planBlock: AgentPlanBlock | undefined;
+    if (!targetItem && outputItems) {
+      for (const item of outputItems) {
+        if (item.type === "message") {
+          const found = item.content.find(
+            (c) => c.type === "fal.block" && c.id === input.target.item_id
+          );
+          if (found && found.type === "fal.block") {
+            planBlock = found as AgentPlanBlock;
+            break;
+          }
+        }
+      }
+    }
+
+    if (planBlock) {
+      if (planBlock.kind === "plan" && Array.isArray(planBlock.data?.steps)) {
+        const stepsText = planBlock.data.steps
+          .map(
+            (s, idx) =>
+              `${idx + 1}. ${s.label}${s.endpoint_id ? ` (${s.endpoint_id})` : ""}`
+          )
+          .join(" · ");
+        if (stepsText) {
+          detailParts.push(
+            `Operations (${planBlock.data.steps.length}): ${stepsText}`
+          );
+        }
+      } else if (planBlock.fallback_text) {
+        detailParts.push(planBlock.fallback_text);
+      }
+    } else if (targetItem && targetItem.type === "fal.operation") {
+      detailParts.push(`Operation: ${targetItem.name} (${targetItem.kind})`);
+    }
+
+    if (typeof estimatedCostUsd === "number" && Number.isFinite(estimatedCostUsd)) {
+      detailParts.push(`Estimated cost: $${estimatedCostUsd.toFixed(4)}`);
+    }
+
     return {
       inputRequestId: input.id,
       kind: "approval",
       prompt: input.prompt || "Approve this action to continue?",
+      ...(detailParts.length > 0 ? { description: detailParts.join(" | ") } : {}),
       allowCustomText: false,
     };
   }
@@ -405,7 +473,11 @@ export function mapAgentResponseToPlainSnapshot(
   );
   const primaryFile = resolveArtifactMediaFile(primaryArtifact);
   const pendingInputs = [...(response.pending_inputs ?? [])];
-  const pendingQuestion = mapPendingInputToQuestion(pendingInputs[0]);
+  const pendingQuestion = mapPendingInputToQuestion(
+    pendingInputs[0],
+    response.output,
+    response.usage?.cost?.estimated ?? null
+  );
 
   return {
     id: response.id,

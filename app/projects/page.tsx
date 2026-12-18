@@ -6,6 +6,7 @@ import { ProjectsSkeleton } from "../../components/ui/PageSkeletons.tsx";
 import { requireActiveSession } from "../../lib/auth/session.ts";
 import { getDb } from "../../lib/db/index.ts";
 import { assets, projectAssets, projects } from "../../lib/db/schema.ts";
+import { toBrowserAssetUrl } from "../../lib/storage/blob.ts";
 
 async function ProjectsGate() {
   const session = await requireActiveSession();
@@ -23,6 +24,7 @@ async function ProjectsGate() {
     db
       .select({
         projectId: projectAssets.projectId,
+        assetId: assets.id,
         storageKey: assets.storageKey,
       })
       .from(projectAssets)
@@ -38,7 +40,10 @@ async function ProjectsGate() {
       (countByProject.get(link.projectId) ?? 0) + 1
     );
     if (!coverByProject.has(link.projectId)) {
-      coverByProject.set(link.projectId, link.storageKey);
+      coverByProject.set(
+        link.projectId,
+        toBrowserAssetUrl(link.assetId, link.storageKey)
+      );
     }
   }
 

@@ -32,8 +32,20 @@ export function LoginForm({
     : null;
 
   return (
-    <div className="min-h-screen bg-[var(--bg-workspace)] text-[var(--text-primary)] flex flex-col">
-      <header className="h-15 border-b border-[var(--border-subtle)] px-6 flex items-center justify-between">
+    <div className="relative min-h-screen bg-white dark:bg-[#090B0C] text-[var(--text-primary)] flex flex-col overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-white/95 dark:bg-[#090B0C]"
+      >
+        <CrowdCanvas
+          src="/images/peeps/all-peeps.png"
+          rows={15}
+          cols={7}
+          className="absolute bottom-0 left-0 h-[90vh] w-full opacity-90 dark:opacity-25 dark:invert"
+        />
+      </div>
+
+      <header className="relative z-10 h-15 border-b border-[var(--border-subtle)] bg-[var(--bg-workspace)]/80 backdrop-blur-md px-6 flex items-center justify-between">
         <Link
           href="/"
           className="flex items-center gap-2.5 text-[var(--text-primary)] font-medium tracking-tight"
@@ -51,8 +63,8 @@ export function LoginForm({
         </div>
       </header>
 
-      <main className="flex-1 grid lg:grid-cols-2 max-w-6xl w-full mx-auto px-6 py-10 gap-10 items-center">
-        <section className="order-1 lg:order-2 w-full max-w-md mx-auto bg-[var(--bg-card)] border border-[var(--border-subtle)] rounded-xl p-6 sm:p-8 space-y-6">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-10">
+        <section className="w-full max-w-md bg-[var(--bg-card)]/92 backdrop-blur-md border border-[var(--border-subtle)] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
           <div className="space-y-2">
             <h1 className="text-2xl font-medium tracking-tight text-[var(--text-primary)]">
               Sign in to Velora
@@ -115,17 +127,6 @@ export function LoginForm({
               Send code
             </button>
           </form>
-        </section>
-
-        <section className="order-2 lg:order-1 hidden sm:block">
-          <div className="relative h-[460px] w-full rounded-2xl overflow-hidden bg-white border border-[var(--border-subtle)]">
-            <CrowdCanvas
-              src="/images/peeps/all-peeps.png"
-              rows={15}
-              cols={7}
-              className="absolute inset-0 h-full w-full"
-            />
-          </div>
         </section>
       </main>
     </div>

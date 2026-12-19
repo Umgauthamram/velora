@@ -27,6 +27,7 @@ import { CampaignToolbar } from "./CampaignToolbar.tsx";
 import { FormatSelector } from "./FormatSelector.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
 import { PropertiesPanel } from "./PropertiesPanel.tsx";
+import { SuggestionsPanel } from "./SuggestionsPanel.tsx";
 import { TemplatePicker } from "./TemplatePicker.tsx";
 
 const CampaignCanvas = dynamic(
@@ -510,6 +511,34 @@ export function CampaignWorkspace({
                     </div>
                   </div>
                 ) : null}
+                <SuggestionsPanel
+                  onApplyToCanvas={({
+                    brandName,
+                    headline,
+                    supportingText,
+                    cta,
+                  }) => {
+                    const nextLayers = history.present.layers.map((layer) => {
+                      if (layer.type === "brand-text") {
+                        return { ...layer, text: brandName };
+                      }
+                      if (layer.type === "headline") {
+                        return { ...layer, text: headline };
+                      }
+                      if (layer.type === "supporting-text") {
+                        return { ...layer, text: supportingText };
+                      }
+                      if (layer.type === "cta") {
+                        return { ...layer, text: cta };
+                      }
+                      return layer;
+                    });
+                    dispatch({
+                      type: "REPLACE_DOCUMENT",
+                      document: { ...history.present, layers: nextLayers },
+                    });
+                  }}
+                />
                 <PropertiesPanel
                   layer={selectedLayer}
                   onChange={(layerId, patch) =>

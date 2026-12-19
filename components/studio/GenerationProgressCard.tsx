@@ -4,10 +4,12 @@ import {
   BookmarkPlus,
   Columns2,
   Download,
+  LayoutTemplate,
   Film,
   Pencil,
   RefreshCw,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { GenerationSnapshot } from "../../lib/generations/runner.ts";
 import { StatusBadge, type StatusTone } from "../ui/StatusBadge.tsx";
@@ -315,6 +317,17 @@ export function GenerationProgressCard({
                 <BookmarkPlus size={14} aria-hidden="true" />
                 <span>Save</span>
               </button>
+            ) : null}
+            {snapshot.mediaType === "image" &&
+            snapshot.asset &&
+            !snapshot.asset.mimeType.includes("svg") ? (
+              <Link
+                href={`/campaign?assetId=${encodeURIComponent(snapshot.asset.id)}`}
+                className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)]"
+              >
+                <LayoutTemplate size={14} aria-hidden="true" />
+                <span>Create campaign</span>
+              </Link>
             ) : null}
             <button
               type="button"

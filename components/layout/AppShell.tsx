@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   FolderKanban,
+  LayoutTemplate,
   Menu,
   PanelLeftClose,
   Settings,
@@ -34,6 +35,12 @@ export function AppShell({
 
   const navItems = [
     { href: "/studio", label: "Studio", Icon: Sparkles, active: pathname === "/studio" },
+    {
+      href: "/campaign",
+      label: "Campaign",
+      Icon: LayoutTemplate,
+      active: pathname.startsWith("/campaign"),
+    },
     {
       href: "/projects",
       label: "Projects",

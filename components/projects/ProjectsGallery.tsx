@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, FolderPlus, Trash2 } from "lucide-react";
+import { Download, FolderPlus, LayoutTemplate, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "../layout/AppShell.tsx";
@@ -224,15 +225,27 @@ export function ProjectsGallery({
                       alt="Saved workspace asset"
                       className="w-full aspect-[4/3] object-cover bg-[var(--bg-sidebar)]"
                     />
-                    <div className="p-3 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)]">
-                      <a
-                        href={item.previewUrl}
-                        download={`velora-${item.id.slice(0, 8)}.png`}
-                        className="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5"
-                      >
-                        <Download size={14} aria-hidden="true" />
-                        <span>Download</span>
-                      </a>
+                    <div className="p-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={item.previewUrl}
+                          download={`velora-${item.id.slice(0, 8)}.png`}
+                          className="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5"
+                        >
+                          <Download size={14} aria-hidden="true" />
+                          <span>Download</span>
+                        </a>
+                        {item.mimeType.startsWith("image/") &&
+                        !item.mimeType.includes("svg") ? (
+                          <Link
+                            href={`/campaign?assetId=${encodeURIComponent(item.id)}`}
+                            className="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)]"
+                          >
+                            <LayoutTemplate size={14} aria-hidden="true" />
+                            <span>Create campaign</span>
+                          </Link>
+                        ) : null}
+                      </div>
                       <button
                         type="button"
                         onClick={() =>

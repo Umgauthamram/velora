@@ -624,8 +624,8 @@ export function CampaignCanvas({
                 }}
                 {...commonProps}
                 width={layer.width}
-                height={layer.height}
                 text={displayText}
+                wrap="word"
                 fontFamily={layer.fontFamily ?? "Inter, sans-serif"}
                 fontSize={layer.fontSize ?? 32}
                 fontStyle={

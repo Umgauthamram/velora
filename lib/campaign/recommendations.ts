@@ -59,10 +59,12 @@ export function generateCampaignRecommendations(
 
   const recommendedTemplateId: CampaignTemplateId =
     input.tone === "bold"
-      ? "bold-launch"
+      ? "bold-typography"
       : input.tone === "editorial"
-        ? "editorial"
-        : "minimal-luxury";
+        ? "modern-magazine"
+        : input.tone === "minimal"
+          ? "minimal-product"
+          : "luxury-editorial";
 
   const hashtags = [
     `#${brand.replace(/\s+/g, "")}`,

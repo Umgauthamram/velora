@@ -78,7 +78,7 @@ export function CampaignWorkspace({
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [activeTemplateId, setActiveTemplateId] =
-    useState<CampaignTemplateId>("minimal-luxury");
+    useState<CampaignTemplateId>("luxury-editorial");
   const [palette, setPalette] = useState<string[]>([]);
   const [zoom, setZoom] = useState(0.48);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -483,7 +483,8 @@ export function CampaignWorkspace({
 
               <aside className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-5 overflow-y-auto">
                 <TemplatePicker
-                  activeTemplateId={activeTemplateId}
+                  activeTemplateId={history.present.templateId ?? activeTemplateId}
+                  sourceUrl={selectedImage.url}
                   onSelectTemplate={(templateId) => {
                     setActiveTemplateId(templateId);
                     const fmt =

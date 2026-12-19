@@ -216,6 +216,10 @@ export function CampaignCanvas({
             }
 
             if (layer.type === "overlay") {
+              const hasGradient = Boolean(layer.gradientTo);
+              const isTop = layer.gradientDirection === "top-scrim";
+              const isBottom = layer.gradientDirection === "bottom-scrim";
+              const isHoriz = layer.gradientDirection === "horizontal";
               return (
                 <Rect
                   key={layer.id}
@@ -225,12 +229,48 @@ export function CampaignCanvas({
                   {...commonProps}
                   width={layer.width}
                   height={layer.height}
-                  fill={layer.backgroundColor ?? "#000000"}
+                  fill={hasGradient ? undefined : layer.backgroundColor ?? "#000000"}
+                  fillLinearGradientStartPoint={
+                    hasGradient ? { x: 0, y: 0 } : undefined
+                  }
+                  fillLinearGradientEndPoint={
+                    hasGradient
+                      ? isTop || isBottom
+                        ? { x: 0, y: layer.height }
+                        : isHoriz
+                          ? { x: layer.width, y: 0 }
+                          : { x: layer.width, y: layer.height }
+                      : undefined
+                  }
+                  fillLinearGradientColorStops={
+                    hasGradient
+                      ? [
+                          0,
+                          layer.backgroundColor ?? "rgba(0,0,0,0)",
+                          1,
+                          layer.gradientTo ?? "#000000",
+                        ]
+                      : undefined
+                  }
                 />
               );
             }
 
             if (layer.type === "shape") {
+              if (layer.shapeKind === "line") {
+                return (
+                  <Rect
+                    key={layer.id}
+                    ref={(node) => {
+                      nodeRefs.current[layer.id] = node;
+                    }}
+                    {...commonProps}
+                    width={layer.width}
+                    height={Math.max(1, layer.height)}
+                    fill={layer.backgroundColor ?? "#d6c7b2"}
+                  />
+                );
+              }
               if (layer.shapeKind === "circle") {
                 return (
                   <Circle
@@ -347,6 +387,13 @@ export function CampaignCanvas({
             }
 
             if (layer.type === "cta") {
+              const rawText = layer.text ?? "Learn more";
+              const displayText =
+                layer.textTransform === "uppercase"
+                  ? rawText.toUpperCase()
+                  : layer.textTransform === "lowercase"
+                    ? rawText.toLowerCase()
+                    : rawText;
               return (
                 <Group
                   key={layer.id}
@@ -360,16 +407,27 @@ export function CampaignCanvas({
                   <Rect
                     width={layer.width}
                     height={layer.height}
-                    fill={layer.backgroundColor ?? "#14b8a6"}
-                    cornerRadius={layer.borderRadius ?? 999}
+                    fill={
+                      layer.backgroundColor === "transparent"
+                        ? undefined
+                        : layer.backgroundColor ?? "#14b8a6"
+                    }
+                    stroke={layer.borderColor}
+                    strokeWidth={layer.borderWidth ?? 0}
+                    cornerRadius={layer.borderRadius ?? 0}
                   />
                   <Text
                     width={layer.width}
                     height={layer.height}
-                    text={layer.text ?? "Learn more"}
+                    text={displayText}
                     fontFamily={layer.fontFamily ?? "Inter, sans-serif"}
                     fontSize={layer.fontSize ?? 24}
-                    fontStyle={layer.fontWeight ?? "600"}
+                    fontStyle={
+                      layer.fontStyle === "italic"
+                        ? `${layer.fontWeight ?? "500"} italic`
+                        : layer.fontWeight ?? "600"
+                    }
+                    letterSpacing={layer.letterSpacing ?? 0}
                     fill={layer.fill ?? "#042f2e"}
                     align="center"
                     verticalAlign="middle"
@@ -377,6 +435,14 @@ export function CampaignCanvas({
                 </Group>
               );
             }
+
+            const rawText = layer.text ?? "";
+            const displayText =
+              layer.textTransform === "uppercase"
+                ? rawText.toUpperCase()
+                : layer.textTransform === "lowercase"
+                  ? rawText.toLowerCase()
+                  : rawText;
 
             return (
               <Text
@@ -387,11 +453,23 @@ export function CampaignCanvas({
                 {...commonProps}
                 width={layer.width}
                 height={layer.height}
-                text={layer.text ?? ""}
+                text={displayText}
                 fontFamily={layer.fontFamily ?? "Inter, sans-serif"}
                 fontSize={layer.fontSize ?? 32}
-                fontStyle={layer.fontWeight ?? "600"}
+                fontStyle={
+                  layer.fontStyle === "italic"
+                    ? `${layer.fontWeight ?? "400"} italic`
+                    : layer.fontWeight ?? "600"
+                }
+                letterSpacing={layer.letterSpacing ?? 0}
+                lineHeight={layer.lineHeight ?? 1.18}
                 fill={layer.fill ?? "#ffffff"}
+                stroke={layer.stroke}
+                strokeWidth={layer.strokeWidth ?? 0}
+                shadowColor={layer.shadowColor}
+                shadowBlur={layer.shadowBlur ?? 0}
+                shadowOpacity={layer.shadowOpacity ?? 0}
+                shadowOffsetY={layer.shadowOffsetY ?? 0}
                 align={layer.align ?? "left"}
               />
             );

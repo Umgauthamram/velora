@@ -36,7 +36,7 @@ describe("Campaign Studio core logic", () => {
     state = campaignHistoryReducer(state, { type: "UNDO" });
     expect(
       state.present.layers.find((l) => l.id === "headline-1")?.text
-    ).toBe("Crafted for modern campaigns.");
+    ).toBe("Your signature. Your scent.");
 
     state = campaignHistoryReducer(state, { type: "REDO" });
     expect(
@@ -72,7 +72,7 @@ describe("Campaign Studio core logic", () => {
     const story = DEFAULT_CAMPAIGN_FORMATS.find((f) => f.id === "story")!;
 
     const doc = buildTemplateDocument(
-      "editorial",
+      "modern-magazine",
       square,
       "/api/campaign/assets/test-2"
     );
@@ -115,7 +115,7 @@ describe("Campaign Studio core logic", () => {
     });
     expect(rec.headline.length).toBeGreaterThan(0);
     expect(rec.cta).toBe("Shop the launch");
-    expect(rec.recommendedTemplateId).toBe("minimal-luxury");
+    expect(rec.recommendedTemplateId).toBe("luxury-editorial");
   });
 
   it("maps export formats to MIME types", () => {

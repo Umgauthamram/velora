@@ -6,20 +6,31 @@ import {
   parsePngDimensions,
 } from "../lib/campaign/export.ts";
 import {
+  buildCanvasFilterString,
+  FILTER_PRESETS,
+  hasActiveFilters,
+} from "../lib/campaign/filters.ts";
+import {
   campaignHistoryReducer,
   createDefaultCampaignDocument,
   createInitialHistoryState,
   MAX_CAMPAIGN_HISTORY,
 } from "../lib/campaign/history.ts";
+import { computeImageCrop, fitBoxToAspect } from "../lib/campaign/image-fit.ts";
 import { extractPaletteFromPixels } from "../lib/campaign/palette.ts";
 import { generateCampaignRecommendations } from "../lib/campaign/recommendations.ts";
 import {
   buildTemplateDocument,
+  CAMPAIGN_TEMPLATES,
   reflowDocumentToFormat,
 } from "../lib/campaign/templates.ts";
+import {
+  CAMPAIGN_FONT_OPTIONS,
+  TYPOGRAPHY_PRESETS,
+} from "../lib/campaign/typography.ts";
 import { DEFAULT_CAMPAIGN_FORMATS } from "../lib/campaign/types.ts";
 
-describe("Campaign Studio core logic", () => {
+describe("Campaign Studio core logic (Phases 56–68)", () => {
   it("supports undo, redo, duplicate, delete, and caps history", () => {
     const doc = createDefaultCampaignDocument("/api/campaign/assets/test-1");
     let state = createInitialHistoryState(doc);
@@ -67,28 +78,98 @@ describe("Campaign Studio core logic", () => {
     expect(state.past.length).toBeLessThanOrEqual(MAX_CAMPAIGN_HISTORY);
   });
 
-  it("builds templates and preserves text when reflowing formats", () => {
-    const square = DEFAULT_CAMPAIGN_FORMATS.find((f) => f.id === "square")!;
-    const story = DEFAULT_CAMPAIGN_FORMATS.find((f) => f.id === "story")!;
+  it("initializes active templateId matching the rendered document", () => {
+    const doc = createDefaultCampaignDocument("/api/campaign/assets/test-1");
+    expect(doc.templateId).toBe("luxury-editorial");
+    expect(CAMPAIGN_TEMPLATES.some((t) => t.id === doc.templateId)).toBe(true);
+  });
 
+  it("builds templates and preserves text, focal point, zoom, and filters across formats", () => {
+    const square = DEFAULT_CAMPAIGN_FORMATS.find((f) => f.id === "square")!;
     const doc = buildTemplateDocument(
-      "modern-magazine",
+      "luxury-editorial",
       square,
       "/api/campaign/assets/test-2"
     );
     const edited = {
       ...doc,
-      layers: doc.layers.map((l) =>
-        l.id === "headline-1" ? { ...l, text: "Custom Launch" } : l
-      ),
+      layers: doc.layers.map((l) => {
+        if (l.id === "headline-1") return { ...l, text: "Custom Launch" };
+        if (l.id === "source-1") {
+          return {
+            ...l,
+            focalX: 0.25,
+            focalY: 0.75,
+            imageZoom: 1.4,
+            flipX: true,
+            filters: { preset: "cinematic", contrast: 22 },
+          };
+        }
+        return l;
+      }),
     };
 
-    const reflowed = reflowDocumentToFormat(edited, story);
-    expect(reflowed.width).toBe(1080);
-    expect(reflowed.height).toBe(1920);
-    expect(
-      reflowed.layers.find((l) => l.id === "headline-1")?.text
-    ).toBe("Custom Launch");
+    for (const fmt of DEFAULT_CAMPAIGN_FORMATS) {
+      const reflowed = reflowDocumentToFormat(edited, fmt);
+      expect(reflowed.width).toBe(fmt.width);
+      expect(reflowed.height).toBe(fmt.height);
+      expect(reflowed.templateId).toBe("luxury-editorial");
+      expect(
+        reflowed.layers.find((l) => l.id === "headline-1")?.text
+      ).toBe("Custom Launch");
+      const src = reflowed.layers.find((l) => l.id === "source-1");
+      expect(src?.focalX).toBe(0.25);
+      expect(src?.focalY).toBe(0.75);
+      expect(src?.imageZoom).toBe(1.4);
+      expect(src?.flipX).toBe(true);
+      expect(src?.filters?.preset).toBe("cinematic");
+    }
+  });
+
+  it("preserves aspect ratio in fit and fill modes without stretching", () => {
+    // Square image (1000×1000) in Story frame (1080×1920)
+    const fill = computeImageCrop({
+      frameWidth: 1080,
+      frameHeight: 1920,
+      naturalWidth: 1000,
+      naturalHeight: 1000,
+      fitMode: "fill",
+      imageZoom: 1,
+      focalX: 0.5,
+      focalY: 0.5,
+    });
+    expect(fill.drawWidth).toBe(1080);
+    expect(fill.drawHeight).toBe(1920);
+    expect(fill.cropWidth / fill.cropHeight).toBeCloseTo(1080 / 1920, 4);
+
+    const fit = computeImageCrop({
+      frameWidth: 1080,
+      frameHeight: 1920,
+      naturalWidth: 1000,
+      naturalHeight: 1000,
+      fitMode: "fit",
+    });
+    expect(fit.drawWidth).toBe(1080);
+    expect(fit.drawHeight).toBe(1080);
+    expect(fit.drawX).toBe(0);
+    expect(fit.drawY).toBe(420);
+
+    const box = fitBoxToAspect(400, 300, 1000, 1000);
+    expect(box).toEqual({ width: 300, height: 300 });
+  });
+
+  it("provides all 7 photo filter presets and deterministic CSS strings", () => {
+    expect(FILTER_PRESETS.length).toBeGreaterThanOrEqual(7);
+    expect(hasActiveFilters(FILTER_PRESETS[0].filters)).toBe(false);
+    expect(buildCanvasFilterString(FILTER_PRESETS[0].filters)).toBe("none");
+    const mono = FILTER_PRESETS.find((p) => p.id === "monochrome")!;
+    expect(hasActiveFilters(mono.filters)).toBe(true);
+    expect(buildCanvasFilterString(mono.filters)).toContain("grayscale(1)");
+  });
+
+  it("defines curated campaign fonts and typography presets", () => {
+    expect(CAMPAIGN_FONT_OPTIONS.length).toBeGreaterThanOrEqual(5);
+    expect(TYPOGRAPHY_PRESETS.length).toBeGreaterThanOrEqual(5);
   });
 
   it("extracts distinct dominant colours and ignores transparent pixels", () => {
@@ -104,7 +185,7 @@ describe("Campaign Studio core logic", () => {
     expect(palette[1]).toBe("#14b8a6");
   });
 
-  it("generates contextual campaign recommendations", () => {
+  it("generates contextual campaign recommendations with variants", () => {
     const rec = generateCampaignRecommendations({
       brandName: "NOIR",
       productType: "Luxury perfume",
@@ -114,8 +195,9 @@ describe("Campaign Studio core logic", () => {
       platform: "instagram",
     });
     expect(rec.headline.length).toBeGreaterThan(0);
-    expect(rec.cta).toBe("Shop the launch");
+    expect(rec.cta).toBe("Discover NOIR");
     expect(rec.recommendedTemplateId).toBe("luxury-editorial");
+    expect(rec.variants.length).toBe(3);
   });
 
   it("maps export formats to MIME types", () => {
@@ -132,7 +214,6 @@ describe("Campaign Studio core logic", () => {
       expect(dims.width).toBe(fmt.width);
       expect(dims.height).toBe(fmt.height);
 
-      // Build minimal 24-byte PNG header with big-endian width & height
       const buf = new Uint8Array(24);
       buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
       const view = new DataView(buf.buffer);

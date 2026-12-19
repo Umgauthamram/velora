@@ -29,14 +29,19 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
     tone: "premium",
     platform: "instagram",
   });
+  const [variantIdx, setVariantIdx] = useState(0);
 
   const rec = generateCampaignRecommendations(brief);
+  const activeVariant = rec.variants[variantIdx % rec.variants.length] ?? rec.variants[0];
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs">
-      <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-        <Sparkles size={14} className="text-[var(--accent-brand)]" />
-        <span>Campaign Suggestions</span>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+          <Sparkles size={14} className="text-[var(--accent-brand)]" />
+          <span>Copy Suggestions</span>
+        </div>
+        <span className="text-[10px] text-[var(--text-muted)]">Rule-based</span>
       </div>
 
       <div className="grid grid-cols-2 gap-2">
@@ -66,12 +71,13 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <span className="text-[var(--text-secondary)]">Goal</span>
           <select
             value={brief.goal}
-            onChange={(e) =>
+            onChange={(e) => {
+              setVariantIdx(0);
               setBrief((b) => ({
                 ...b,
                 goal: e.target.value as CampaignGoal,
-              }))
-            }
+              }));
+            }}
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
           >
             <option value="launch">Product launch</option>
@@ -84,12 +90,13 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <span className="text-[var(--text-secondary)]">Tone</span>
           <select
             value={brief.tone}
-            onChange={(e) =>
+            onChange={(e) => {
+              setVariantIdx(0);
               setBrief((b) => ({
                 ...b,
                 tone: e.target.value as CampaignTone,
-              }))
-            }
+              }));
+            }}
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
           >
             <option value="premium">Premium</option>
@@ -117,13 +124,32 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
         </label>
       </div>
 
+      <div className="grid grid-cols-3 gap-1">
+        {rec.variants.map((variant, idx) => (
+          <button
+            key={variant.label}
+            type="button"
+            onClick={() => setVariantIdx(idx)}
+            className={`h-7 rounded-md border text-[10px] font-medium cursor-pointer ${
+              idx === variantIdx % rec.variants.length
+                ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+            }`}
+          >
+            {variant.label}
+          </button>
+        ))}
+      </div>
+
       <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 space-y-1">
         <div className="font-semibold text-[var(--text-primary)]">
-          {rec.headline}
+          {activeVariant.headline}
         </div>
-        <div className="text-[var(--text-secondary)]">{rec.supportingText}</div>
+        <div className="text-[var(--text-secondary)]">
+          {activeVariant.supportingText}
+        </div>
         <div className="text-[11px] text-[var(--accent-brand)]">
-          CTA: {rec.cta}
+          CTA: {activeVariant.cta}
         </div>
       </div>
 
@@ -132,10 +158,10 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           type="button"
           onClick={() => {
             onApplyToCanvas({
-              brandName: brief.brandName.trim() || "VELORA",
-              headline: rec.headline,
-              supportingText: rec.supportingText,
-              cta: rec.cta,
+              brandName: brief.brandName.trim() || "NOIR",
+              headline: activeVariant.headline,
+              supportingText: activeVariant.supportingText,
+              cta: activeVariant.cta,
             });
             toast.success("Applied campaign copy to canvas.");
           }}
@@ -146,7 +172,8 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
         <button
           type="button"
           onClick={() => {
-            void navigator.clipboard.writeText(rec.caption);
+            const caption = `${activeVariant.headline}\n${activeVariant.supportingText}\n\n${rec.hashtags.join(" ")}`;
+            void navigator.clipboard.writeText(caption);
             toast.success("Caption copied.");
           }}
           title="Copy caption"

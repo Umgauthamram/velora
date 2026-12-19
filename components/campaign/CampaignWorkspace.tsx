@@ -10,6 +10,7 @@ import type {
   CampaignProjectImageOption,
 } from "../../app/campaign/page.tsx";
 import { validateAndCreateLocalImageUrl } from "../../lib/campaign/asset-loader.ts";
+import { extractPaletteFromImageUrl } from "../../lib/campaign/palette.ts";
 import {
   campaignHistoryReducer,
   createDefaultCampaignDocument,
@@ -68,6 +69,7 @@ export function CampaignWorkspace({
   const [showProjectPicker, setShowProjectPicker] = useState(false);
   const [activeTemplateId, setActiveTemplateId] =
     useState<CampaignTemplateId>("minimal-luxury");
+  const [palette, setPalette] = useState<string[]>([]);
   const [zoom, setZoom] = useState(0.48);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
@@ -98,6 +100,23 @@ export function CampaignWorkspace({
     }
   }, [selectedImage, fitCanvasToViewport]);
 
+  useEffect(() => {
+    if (!selectedImage) {
+      return;
+    }
+    let cancelled = false;
+    extractPaletteFromImageUrl(selectedImage.url)
+      .then((colors) => {
+        if (!cancelled) setPalette(colors);
+      })
+      .catch(() => {
+        if (!cancelled) setPalette([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedImage]);
+
   function openImageInEditor(image: {
     url: string;
     label: string;
@@ -111,6 +130,12 @@ export function CampaignWorkspace({
   }
 
   const objectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (selectedImage) {
+      fitCanvasToViewport();
+    }
+  }, [selectedImage, fitCanvasToViewport]);
 
   useEffect(() => {
     return () => {
@@ -136,6 +161,12 @@ export function CampaignWorkspace({
       label: file.name,
     });
   }
+
+  useEffect(() => {
+    if (selectedImage) {
+      fitCanvasToViewport();
+    }
+  }, [selectedImage, fitCanvasToViewport]);
 
   useEffect(() => {
     if (!selectedImage) return;
@@ -451,6 +482,34 @@ export function CampaignWorkspace({
                     });
                   }}
                 />
+                {palette.length > 0 ? (
+                  <div className="space-y-1.5">
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] px-1">
+                      Image Palette
+                    </h2>
+                    <div className="flex flex-wrap gap-2 px-1">
+                      {palette.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          title={`Apply ${hex} to background`}
+                          onClick={() =>
+                            dispatch({
+                              type: "UPDATE_LAYER",
+                              layerId: "bg-1",
+                              patch: {
+                                backgroundColor: hex,
+                                gradientTo: undefined,
+                              },
+                            })
+                          }
+                          className="h-7 w-7 rounded-full border border-[var(--border-subtle)] cursor-pointer hover:scale-110 transition-transform"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <PropertiesPanel
                   layer={selectedLayer}
                   onChange={(layerId, patch) =>

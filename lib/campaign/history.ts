@@ -3,6 +3,7 @@ import {
   DEFAULT_CAMPAIGN_FORMATS,
   type CampaignDocument,
   type CampaignLayer,
+  type CampaignMaskStroke,
 } from "./types.ts";
 
 export const MAX_CAMPAIGN_HISTORY = 30;
@@ -34,6 +35,8 @@ export type CampaignAction =
     }
   | { type: "TOGGLE_VISIBILITY"; layerId: string }
   | { type: "TOGGLE_LOCK"; layerId: string }
+  | { type: "ADD_MASK_STROKE"; stroke: CampaignMaskStroke }
+  | { type: "CLEAR_MASK" }
   | { type: "REPLACE_DOCUMENT"; document: CampaignDocument }
   | { type: "RESET_DOCUMENT" }
   | { type: "UNDO" }
@@ -194,6 +197,22 @@ export function campaignHistoryReducer(
       return pushHistory(state, {
         ...state.present,
         layers: nextLayers,
+      });
+    }
+
+    case "ADD_MASK_STROKE": {
+      const nextStrokes = [...(state.present.maskStrokes ?? []), action.stroke];
+      return pushHistory(state, {
+        ...state.present,
+        maskStrokes: nextStrokes,
+      });
+    }
+
+    case "CLEAR_MASK": {
+      if ((state.present.maskStrokes ?? []).length === 0) return state;
+      return pushHistory(state, {
+        ...state.present,
+        maskStrokes: [],
       });
     }
 

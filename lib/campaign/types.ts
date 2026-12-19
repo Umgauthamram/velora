@@ -96,6 +96,8 @@ export interface CampaignLayer {
   // Depth Text: renders a copy of the source image masked onto this layer above text
   isForegroundMask?: boolean;
   maskStrokes?: CampaignMaskStroke[];
+  // Depth Text: when true, text sits behind user-painted subject mask
+  behindSubject?: boolean;
   // Shape
   shapeKind?: "rect" | "circle" | "pill" | "line";
 }
@@ -114,6 +116,8 @@ export interface CampaignDocument {
   width: number;
   height: number;
   layers: CampaignLayer[];
+  /** Manual foreground subject mask strokes in normalized source-image space. */
+  maskStrokes?: CampaignMaskStroke[];
 }
 
 export const DEFAULT_CAMPAIGN_FORMATS: CampaignFormat[] = [

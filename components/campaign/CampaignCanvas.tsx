@@ -7,6 +7,7 @@ import {
   Group,
   Image as KonvaImage,
   Layer,
+  Line,
   Rect,
   Stage,
   Text,
@@ -18,7 +19,7 @@ import {
   renderFilteredImageCanvas,
 } from "../../lib/campaign/filters.ts";
 import { computeImageCrop } from "../../lib/campaign/image-fit.ts";
-import { renderMaskedForegroundCanvas } from "../../lib/campaign/mask.ts";
+import { renderMaskedTextCanvas } from "../../lib/campaign/mask.ts";
 import type {
   CampaignDocument,
   CampaignLayer,
@@ -91,6 +92,8 @@ export function CampaignCanvas({
   const transformerRef = useRef<Konva.Transformer | null>(null);
   const nodeRefs = useRef<Record<string, Konva.Node | null>>({});
   const activeStrokeRef = useRef<number[] | null>(null);
+  const [brushCursor, setBrushCursor] = useState<{ x: number; y: number } | null>(null);
+  const [liveStroke, setLiveStroke] = useState<number[]>([]);
   const images = useLoadedImages(document.layers);
 
   // Cache filtered offscreen canvases by (url + filterSignature) so base image
@@ -115,34 +118,6 @@ export function CampaignCanvas({
   }, [document.layers, images]);
 
   const sourceLayer = document.layers.find((l) => l.type === "source-image");
-  const foregroundMaskCanvas = useMemo(() => {
-    if (!sourceLayer?.src || maskStrokes.length === 0) return null;
-    const rawImg = images[sourceLayer.src];
-    if (!rawImg) return null;
-    const filterSig = hasActiveFilters(sourceLayer.filters)
-      ? `${sourceLayer.src}::${getFilterSignature(sourceLayer.filters)}`
-      : "";
-    const displayImg = (filterSig && filteredCache.get(filterSig)) || rawImg;
-    const crop = computeImageCrop({
-      frameWidth: sourceLayer.width,
-      frameHeight: sourceLayer.height,
-      naturalWidth: sourceLayer.naturalWidth ?? rawImg.naturalWidth,
-      naturalHeight: sourceLayer.naturalHeight ?? rawImg.naturalHeight,
-      fitMode: sourceLayer.fitMode ?? "fill",
-      imageZoom: sourceLayer.imageZoom ?? 1,
-      focalX: sourceLayer.focalX ?? 0.5,
-      focalY: sourceLayer.focalY ?? 0.5,
-    });
-    return renderMaskedForegroundCanvas({
-      image: displayImg,
-      crop,
-      frameWidth: sourceLayer.width,
-      frameHeight: sourceLayer.height,
-      flipX: sourceLayer.flipX,
-      strokes: maskStrokes,
-    });
-  }, [sourceLayer, maskStrokes, images, filteredCache]);
-
   const selectedLayer = document.layers.find((l) => l.id === selectedLayerId);
   const keepRatio =
     selectedLayer?.type === "source-image" || selectedLayer?.type === "logo";
@@ -204,7 +179,8 @@ export function CampaignCanvas({
           if (isMaskPainting && stage) {
             const pt = getNormalizedPoint(stage);
             if (pt) {
-              activeStrokeRef.current = pt;
+              activeStrokeRef.current = [...pt];
+              setLiveStroke([...pt]);
             }
             return;
           }
@@ -213,33 +189,43 @@ export function CampaignCanvas({
           }
         }}
         onMouseMove={(e) => {
-          if (!isMaskPainting || !activeStrokeRef.current) return;
           const stage = e.target.getStage();
-          if (!stage) return;
+          if (!isMaskPainting || !stage) return;
+          const pointer = stage.getPointerPosition();
+          if (pointer) {
+            setBrushCursor({ x: pointer.x / zoom, y: pointer.y / zoom });
+          }
+          if (!activeStrokeRef.current) return;
           const pt = getNormalizedPoint(stage);
           if (pt) {
             activeStrokeRef.current.push(pt[0], pt[1]);
+            setLiveStroke([...activeStrokeRef.current]);
           }
         }}
         onMouseUp={() => {
           if (isMaskPainting && activeStrokeRef.current && onAddMaskStroke) {
+            const committed = activeStrokeRef.current;
+            activeStrokeRef.current = null;
+            setLiveStroke([]);
             onAddMaskStroke({
-              points: activeStrokeRef.current,
+              points: committed,
               radius: maskBrushSize,
               mode: maskBrushMode,
             });
           }
-          activeStrokeRef.current = null;
         }}
         onMouseLeave={() => {
+          setBrushCursor(null);
           if (isMaskPainting && activeStrokeRef.current && onAddMaskStroke) {
+            const committed = activeStrokeRef.current;
+            activeStrokeRef.current = null;
+            setLiveStroke([]);
             onAddMaskStroke({
-              points: activeStrokeRef.current,
+              points: committed,
               radius: maskBrushSize,
               mode: maskBrushMode,
             });
           }
-          activeStrokeRef.current = null;
         }}
         onTouchStart={(e) => {
           if (e.target === e.target.getStage()) {
@@ -258,7 +244,8 @@ export function CampaignCanvas({
               scaleY: layer.scaleY,
               rotation: layer.rotation,
               opacity: layer.opacity,
-              draggable: !layer.locked && layer.type !== "background",
+              listening: !isMaskPainting,
+              draggable: !isMaskPainting && !layer.locked && layer.type !== "background",
               onClick: () => {
                 if (layer.type !== "background") {
                   onSelectLayer(layer.id);
@@ -599,6 +586,36 @@ export function CampaignCanvas({
                   ? rawText.toLowerCase()
                   : rawText;
 
+            if (layer.behindSubject && maskStrokes.length > 0 && sourceLayer) {
+              const maskedCanvas = renderMaskedTextCanvas({
+                docWidth: document.width,
+                docHeight: document.height,
+                sourceLayer,
+                textLayer: layer,
+                strokes: maskStrokes,
+              });
+              return (
+                <KonvaImage
+                  key={layer.id}
+                  ref={(node) => {
+                    nodeRefs.current[layer.id] = node;
+                  }}
+                  x={0}
+                  y={0}
+                  width={document.width}
+                  height={document.height}
+                  image={maskedCanvas}
+                  listening={!isMaskPainting}
+                  onClick={() => {
+                    if (!isMaskPainting) onSelectLayer(layer.id);
+                  }}
+                  onTap={() => {
+                    if (!isMaskPainting) onSelectLayer(layer.id);
+                  }}
+                />
+              );
+            }
+
             return (
               <Text
                 key={layer.id}
@@ -630,17 +647,43 @@ export function CampaignCanvas({
             );
           })}
 
-          {foregroundMaskCanvas && sourceLayer ? (
-            <KonvaImage
-              listening={false}
-              image={foregroundMaskCanvas}
-              x={sourceLayer.x}
-              y={sourceLayer.y}
-              width={sourceLayer.width}
-              height={sourceLayer.height}
-              rotation={sourceLayer.rotation}
-              opacity={sourceLayer.opacity}
-            />
+          {!isExporting && isMaskPainting && sourceLayer ? (
+            <Group name="export-exclude" listening={false}>
+              {liveStroke.length >= 4 ? (
+                <Line
+                  points={liveStroke.map((v, i) =>
+                    i % 2 === 0
+                      ? sourceLayer.x + v * sourceLayer.width
+                      : sourceLayer.y + v * sourceLayer.height
+                  )}
+                  stroke={maskBrushMode === "erase" ? "#f43f5e" : "#14b8a6"}
+                  strokeWidth={
+                    Math.max(
+                      2,
+                      maskBrushSize * Math.min(sourceLayer.width, sourceLayer.height) * 2
+                    )
+                  }
+                  lineCap="round"
+                  lineJoin="round"
+                  opacity={0.45}
+                />
+              ) : null}
+              {brushCursor ? (
+                <Circle
+                  x={brushCursor.x}
+                  y={brushCursor.y}
+                  radius={
+                    Math.max(
+                      2,
+                      maskBrushSize * Math.min(sourceLayer.width, sourceLayer.height)
+                    )
+                  }
+                  stroke={maskBrushMode === "erase" ? "#f43f5e" : "#14b8a6"}
+                  strokeWidth={2}
+                  dash={[6, 4]}
+                />
+              ) : null}
+            </Group>
           ) : null}
 
           {!isExporting && document.formatId === "story" ? (

@@ -141,25 +141,11 @@ export function buildTemplateDocument(
 
   const imgMeta = getSourceImageMeta(existingDoc, sourceUrl);
   const preservedLogos = getPreservedLogoAndMaskLayers(existingDoc);
-  const existingFgMask = existingDoc?.layers.find((l) => l.isForegroundMask);
+  const existingMaskStrokes = existingDoc?.maskStrokes ?? [];
 
   const attachDepthMask = (layers: CampaignLayer[], srcLayer: CampaignLayer): CampaignLayer[] => {
-    if (!existingFgMask) return [...layers, ...preservedLogos];
-    const maskCopy: CampaignLayer = {
-      ...existingFgMask,
-      x: srcLayer.x,
-      y: srcLayer.y,
-      width: srcLayer.width,
-      height: srcLayer.height,
-      src: srcLayer.src,
-      fitMode: srcLayer.fitMode,
-      imageZoom: srcLayer.imageZoom,
-      focalX: srcLayer.focalX,
-      focalY: srcLayer.focalY,
-      flipX: srcLayer.flipX,
-      filters: srcLayer.filters,
-    };
-    return [...layers, maskCopy, ...preservedLogos];
+    void srcLayer;
+    return [...layers, ...preservedLogos];
   };
 
   // Template A — Luxury Editorial (Primary default!)
@@ -265,6 +251,7 @@ export function buildTemplateDocument(
         textTransform: "uppercase",
         fill: "#f5f0e8",
         align: "center",
+        behindSubject: true,
       },
       {
         id: "divider-1",
@@ -288,9 +275,9 @@ export function buildTemplateDocument(
         type: "headline",
         name: "Headline",
         x: padX,
-        y: height - bottom - Math.round(headlineSize * 2.65),
+        y: height - bottom - Math.round(headlineSize * 2.95),
         width: contentW,
-        height: Math.round(headlineSize * 1.4),
+        height: Math.round(headlineSize * 2.1),
         scaleX: 1,
         scaleY: 1,
         rotation: 0,
@@ -365,6 +352,7 @@ export function buildTemplateDocument(
       width,
       height,
       layers: attachDepthMask(layers, srcLayer),
+      maskStrokes: existingMaskStrokes,
     };
   }
 
@@ -511,6 +499,7 @@ export function buildTemplateDocument(
       width,
       height,
       layers: attachDepthMask(layers, srcLayer),
+      maskStrokes: existingMaskStrokes,
     };
   }
 
@@ -633,6 +622,7 @@ export function buildTemplateDocument(
       width,
       height,
       layers: attachDepthMask(layers, srcLayer),
+      maskStrokes: existingMaskStrokes,
     };
   }
 
@@ -755,6 +745,7 @@ export function buildTemplateDocument(
       width,
       height,
       layers: attachDepthMask(layers, srcLayer),
+      maskStrokes: existingMaskStrokes,
     };
   }
 
@@ -895,6 +886,7 @@ export function buildTemplateDocument(
       width,
       height,
       layers: attachDepthMask(layers, srcLayer),
+      maskStrokes: existingMaskStrokes,
     };
   }
 

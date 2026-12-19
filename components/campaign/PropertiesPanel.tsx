@@ -193,6 +193,35 @@ export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
           </div>
           {layer.type !== "cta" ? (
             <div className="space-y-1">
+              <span className="text-[var(--text-secondary)]">Depth order</span>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  onClick={() => onChange(layer.id, { behindSubject: false })}
+                  className={`h-7 rounded-md border text-[11px] cursor-pointer ${
+                    !layer.behindSubject
+                      ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  In front of subject
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange(layer.id, { behindSubject: true })}
+                  className={`h-7 rounded-md border text-[11px] cursor-pointer ${
+                    layer.behindSubject
+                      ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                      : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  Behind subject
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {layer.type !== "cta" ? (
+            <div className="space-y-1">
               <span className="text-[var(--text-secondary)]">Alignment</span>
               <div className="grid grid-cols-3 gap-1">
                 {(["left", "center", "right"] as const).map((align) => (

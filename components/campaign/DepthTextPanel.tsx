@@ -36,8 +36,7 @@ export function DepthTextPanel({
       </div>
 
       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-        Paint over your product so headline typography appears behind it.
-        Processed locally in your browser.
+        Paint over the subject to place selected text behind it.
       </p>
 
       <div className="flex items-center gap-1.5">
@@ -100,9 +99,9 @@ export function DepthTextPanel({
             </div>
             <input
               type="range"
-              min={0.02}
-              max={0.2}
-              step={0.01}
+              min={0.005}
+              max={0.15}
+              step={0.005}
               value={maskBrushSize}
               onChange={(e) => onChangeBrushSize(Number(e.target.value))}
               className="w-full accent-[var(--accent-brand)] cursor-pointer"

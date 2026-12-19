@@ -27,7 +27,6 @@ import {
   reflowDocumentToFormat,
   type CampaignTemplateId,
 } from "../../lib/campaign/templates.ts";
-import type { CampaignMaskStroke } from "../../lib/campaign/types.ts";
 import { DEFAULT_CAMPAIGN_FORMATS } from "../../lib/campaign/types.ts";
 import { AppShell } from "../layout/AppShell.tsx";
 import { CampaignToolbar } from "./CampaignToolbar.tsx";
@@ -82,8 +81,7 @@ export function CampaignWorkspace({
   const [isExporting, setIsExporting] = useState(false);
   const [isMaskPainting, setIsMaskPainting] = useState(false);
   const [maskBrushMode, setMaskBrushMode] = useState<"keep" | "erase">("keep");
-  const [maskBrushSize, setMaskBrushSize] = useState(0.06);
-  const [maskStrokes, setMaskStrokes] = useState<CampaignMaskStroke[]>([]);
+  const [maskBrushSize, setMaskBrushSize] = useState(0.025);
   const [activeTab, setActiveTab] = useState<"design" | "photo" | "copy" | "layers">("design");
   const [activeTemplateId, setActiveTemplateId] =
     useState<CampaignTemplateId>("luxury-editorial");
@@ -217,7 +215,14 @@ export function CampaignWorkspace({
         return;
       }
       if (e.key === "Escape") {
-        dispatch({ type: "SELECT_LAYER", layerId: null });
+        if (isMaskPainting) {
+          setIsMaskPainting(false);
+        } else {
+          dispatch({ type: "SELECT_LAYER", layerId: null });
+        }
+        return;
+      }
+      if (isMaskPainting) {
         return;
       }
       if (
@@ -251,7 +256,7 @@ export function CampaignWorkspace({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedImage, history.selectedLayerId, history.present.layers]);
+  }, [selectedImage, isMaskPainting, history.selectedLayerId, history.present.layers]);
 
   const selectedLayer =
     history.present.layers.find((l) => l.id === history.selectedLayerId) ??
@@ -482,7 +487,7 @@ export function CampaignWorkspace({
                   isMaskPainting={isMaskPainting}
                   maskBrushMode={maskBrushMode}
                   maskBrushSize={maskBrushSize}
-                  maskStrokes={maskStrokes}
+                  maskStrokes={history.present.maskStrokes ?? []}
                   stageRef={stageRef}
                   onSelectLayer={(layerId) =>
                     dispatch({ type: "SELECT_LAYER", layerId })
@@ -491,7 +496,7 @@ export function CampaignWorkspace({
                     dispatch({ type: "UPDATE_LAYER", layerId, patch })
                   }
                   onAddMaskStroke={(stroke) =>
-                    setMaskStrokes((prev) => [...prev, stroke])
+                    dispatch({ type: "ADD_MASK_STROKE", stroke })
                   }
                 />
               </div>
@@ -622,13 +627,19 @@ export function CampaignWorkspace({
                         isMaskPainting={isMaskPainting}
                         maskBrushMode={maskBrushMode}
                         maskBrushSize={maskBrushSize}
-                        strokeCount={maskStrokes.length}
+                        strokeCount={(history.present.maskStrokes ?? []).length}
                         onTogglePainting={() => setIsMaskPainting((v) => !v)}
                         onChangeBrushMode={setMaskBrushMode}
                         onChangeBrushSize={setMaskBrushSize}
                         onClearMask={() => {
-                          setMaskStrokes([]);
-                          setIsMaskPainting(false);
+                          if (
+                            window.confirm(
+                              "Clear the manual subject mask? You can undo this afterwards."
+                            )
+                          ) {
+                            dispatch({ type: "CLEAR_MASK" });
+                            setIsMaskPainting(false);
+                          }
                         }}
                       />
                       <FiltersPanel

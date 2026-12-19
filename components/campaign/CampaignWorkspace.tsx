@@ -1,13 +1,33 @@
 "use client";
 
+import type Konva from "konva";
 import { FolderOpen, ImagePlus, LayoutTemplate, X } from "lucide-react";
-import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
 import type {
   CampaignInitialAsset,
   CampaignProjectImageOption,
 } from "../../app/campaign/page.tsx";
+import {
+  campaignHistoryReducer,
+  createDefaultCampaignDocument,
+  createInitialHistoryState,
+} from "../../lib/campaign/history.ts";
 import { AppShell } from "../layout/AppShell.tsx";
+import { CampaignToolbar } from "./CampaignToolbar.tsx";
+import { LayerPanel } from "./LayerPanel.tsx";
+import { PropertiesPanel } from "./PropertiesPanel.tsx";
+
+const CampaignCanvas = dynamic(
+  () => import("./CampaignCanvas.tsx").then((m) => m.CampaignCanvas),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[460px] w-[460px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] animate-pulse" />
+    ),
+  }
+);
 
 interface CampaignWorkspaceProps {
   userRole: "user" | "admin" | "super_admin";
@@ -37,7 +57,47 @@ export function CampaignWorkspace({
   );
   const [isDragging, setIsDragging] = useState(false);
   const [showProjectPicker, setShowProjectPicker] = useState(false);
+  const [zoom, setZoom] = useState(0.48);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const stageRef = useRef<Konva.Stage | null>(null);
+  const canvasViewportRef = useRef<HTMLDivElement>(null);
+
+  const [history, dispatch] = useReducer(
+    campaignHistoryReducer,
+    createDefaultCampaignDocument(initialAsset?.url ?? ""),
+    createInitialHistoryState
+  );
+
+  const fitCanvasToViewport = useCallback(() => {
+    const el = canvasViewportRef.current;
+    if (!el) return;
+    const availW = Math.max(240, el.clientWidth - 48);
+    const availH = Math.max(240, el.clientHeight - 48);
+    const scale = Math.min(
+      availW / history.present.width,
+      availH / history.present.height,
+      1
+    );
+    setZoom(Math.max(0.15, Math.round(scale * 100) / 100));
+  }, [history.present.width, history.present.height]);
+
+  useEffect(() => {
+    if (selectedImage) {
+      fitCanvasToViewport();
+    }
+  }, [selectedImage, fitCanvasToViewport]);
+
+  function openImageInEditor(image: {
+    url: string;
+    label: string;
+    assetId?: string;
+  }) {
+    setSelectedImage(image);
+    dispatch({
+      type: "INIT_DOCUMENT",
+      document: createDefaultCampaignDocument(image.url),
+    });
+  }
 
   function handleLocalFile(file: File) {
     const allowed = ["image/png", "image/jpeg", "image/webp"];
@@ -50,11 +110,82 @@ export function CampaignWorkspace({
       return;
     }
     const objectUrl = URL.createObjectURL(file);
-    setSelectedImage({
+    openImageInEditor({
       url: objectUrl,
       label: file.name,
     });
   }
+
+  useEffect(() => {
+    if (!selectedImage) return;
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        dispatch({ type: "UNDO" });
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "z" && e.shiftKey) {
+        e.preventDefault();
+        dispatch({ type: "REDO" });
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "d" && history.selectedLayerId) {
+        e.preventDefault();
+        dispatch({ type: "DUPLICATE_LAYER", layerId: history.selectedLayerId });
+        return;
+      }
+      if (e.key === "Escape") {
+        dispatch({ type: "SELECT_LAYER", layerId: null });
+        return;
+      }
+      if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        history.selectedLayerId
+      ) {
+        e.preventDefault();
+        dispatch({ type: "DELETE_LAYER", layerId: history.selectedLayerId });
+        return;
+      }
+      if (
+        history.selectedLayerId &&
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+      ) {
+        const layer = history.present.layers.find(
+          (l) => l.id === history.selectedLayerId
+        );
+        if (!layer || layer.locked || layer.type === "background") return;
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx =
+          e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+        const dy =
+          e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+        dispatch({
+          type: "UPDATE_LAYER",
+          layerId: layer.id,
+          patch: { x: layer.x + dx, y: layer.y + dy },
+        });
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedImage, history.selectedLayerId, history.present.layers]);
+
+  const selectedLayer =
+    history.present.layers.find((l) => l.id === history.selectedLayerId) ??
+    null;
 
   return (
     <AppShell title="Campaign Studio" userRole={userRole}>
@@ -138,10 +269,10 @@ export function CampaignWorkspace({
             </div>
           </div>
         ) : (
-          <div className="flex-1 flex flex-col p-6 gap-4">
-            <div className="flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+          <div className="flex-1 flex flex-col p-4 gap-4 min-h-0">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="text-lg font-semibold">Campaign Studio</h1>
+                <h1 className="text-base font-semibold">Campaign Studio</h1>
                 <p className="text-xs text-[var(--text-secondary)]">
                   Source: {selectedImage.label}
                 </p>
@@ -149,18 +280,166 @@ export function CampaignWorkspace({
               <button
                 type="button"
                 onClick={() => setSelectedImage(null)}
-                className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
+                className="h-8 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
               >
                 Change image
               </button>
             </div>
-            <div className="flex-1 flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-6">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={selectedImage.url}
-                alt={selectedImage.label}
-                className="max-h-[65vh] max-w-full rounded-lg object-contain"
-              />
+
+            <CampaignToolbar
+              canUndo={history.past.length > 0}
+              canRedo={history.future.length > 0}
+              zoom={zoom}
+              onUndo={() => dispatch({ type: "UNDO" })}
+              onRedo={() => dispatch({ type: "REDO" })}
+              onZoomIn={() =>
+                setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 100) / 100))
+              }
+              onZoomOut={() =>
+                setZoom((z) => Math.max(0.15, Math.round((z - 0.1) * 100) / 100))
+              }
+              onFit={fitCanvasToViewport}
+              onAddText={() =>
+                dispatch({
+                  type: "ADD_LAYER",
+                  layer: {
+                    id: `text-${Date.now().toString(36)}`,
+                    type: "supporting-text",
+                    name: "Text Layer",
+                    x: 120,
+                    y: 120,
+                    width: 480,
+                    height: 60,
+                    scaleX: 1,
+                    scaleY: 1,
+                    rotation: 0,
+                    opacity: 1,
+                    visible: true,
+                    locked: false,
+                    text: "New campaign text",
+                    fontFamily: "Inter, sans-serif",
+                    fontSize: 32,
+                    fontWeight: "600",
+                    fill: "#ffffff",
+                    align: "left",
+                  },
+                })
+              }
+              onAddShape={() =>
+                dispatch({
+                  type: "ADD_LAYER",
+                  layer: {
+                    id: `shape-${Date.now().toString(36)}`,
+                    type: "shape",
+                    name: "Accent Shape",
+                    x: 80,
+                    y: 80,
+                    width: 180,
+                    height: 180,
+                    scaleX: 1,
+                    scaleY: 1,
+                    rotation: 0,
+                    opacity: 0.85,
+                    visible: true,
+                    locked: false,
+                    shapeKind: "rect",
+                    backgroundColor: "#14b8a6",
+                    borderRadius: 24,
+                  },
+                })
+              }
+              onAddOverlay={() =>
+                dispatch({
+                  type: "ADD_LAYER",
+                  layer: {
+                    id: `overlay-${Date.now().toString(36)}`,
+                    type: "overlay",
+                    name: "Colour Overlay",
+                    x: 0,
+                    y: 0,
+                    width: history.present.width,
+                    height: history.present.height,
+                    scaleX: 1,
+                    scaleY: 1,
+                    rotation: 0,
+                    opacity: 0.25,
+                    visible: true,
+                    locked: false,
+                    backgroundColor: "#000000",
+                  },
+                })
+              }
+              onReset={() => {
+                if (
+                  window.confirm(
+                    "Reset this campaign composition to its initial layout?"
+                  )
+                ) {
+                  dispatch({ type: "RESET_DOCUMENT" });
+                }
+              }}
+            />
+
+            <div className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4 min-h-0">
+              <div
+                ref={canvasViewportRef}
+                className="min-h-[420px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex items-center justify-center overflow-auto p-6"
+              >
+                <CampaignCanvas
+                  document={history.present}
+                  selectedLayerId={history.selectedLayerId}
+                  zoom={zoom}
+                  stageRef={stageRef}
+                  onSelectLayer={(layerId) =>
+                    dispatch({ type: "SELECT_LAYER", layerId })
+                  }
+                  onCommitLayerChange={(layerId, patch) =>
+                    dispatch({ type: "UPDATE_LAYER", layerId, patch })
+                  }
+                />
+              </div>
+
+              <aside className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-5 overflow-y-auto">
+                <PropertiesPanel
+                  layer={selectedLayer}
+                  onChange={(layerId, patch) =>
+                    dispatch({ type: "UPDATE_LAYER", layerId, patch })
+                  }
+                />
+                <LayerPanel
+                  layers={history.present.layers}
+                  selectedLayerId={history.selectedLayerId}
+                  onSelect={(layerId) =>
+                    dispatch({ type: "SELECT_LAYER", layerId })
+                  }
+                  onToggleVisibility={(layerId) =>
+                    dispatch({ type: "TOGGLE_VISIBILITY", layerId })
+                  }
+                  onToggleLock={(layerId) =>
+                    dispatch({ type: "TOGGLE_LOCK", layerId })
+                  }
+                  onMoveForward={(layerId) =>
+                    dispatch({
+                      type: "REORDER_LAYER",
+                      layerId,
+                      direction: "forward",
+                    })
+                  }
+                  onMoveBackward={(layerId) =>
+                    dispatch({
+                      type: "REORDER_LAYER",
+                      layerId,
+                      direction: "backward",
+                    })
+                  }
+                  onDuplicate={(layerId) =>
+                    dispatch({ type: "DUPLICATE_LAYER", layerId })
+                  }
+                  onDelete={(layerId) =>
+                    dispatch({ type: "DELETE_LAYER", layerId })
+                  }
+                />
+              </aside>
             </div>
           </div>
         )}
@@ -199,7 +478,7 @@ export function CampaignWorkspace({
                         key={item.id}
                         type="button"
                         onClick={() => {
-                          setSelectedImage({
+                          openImageInEditor({
                             url: item.url,
                             label: `${item.projectName} (${item.id.slice(0, 8)})`,
                             assetId: item.id,

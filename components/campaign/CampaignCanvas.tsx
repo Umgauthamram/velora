@@ -1,0 +1,365 @@
+"use client";
+
+import type Konva from "konva";
+import { useEffect, useRef, useState } from "react";
+import {
+  Circle,
+  Group,
+  Image as KonvaImage,
+  Layer,
+  Rect,
+  Stage,
+  Text,
+  Transformer,
+} from "react-konva";
+import type { CampaignDocument, CampaignLayer } from "../../lib/campaign/types.ts";
+
+interface CampaignCanvasProps {
+  document: CampaignDocument;
+  selectedLayerId: string | null;
+  zoom: number;
+  isExporting?: boolean;
+  stageRef?: React.RefObject<Konva.Stage | null>;
+  onSelectLayer: (layerId: string | null) => void;
+  onCommitLayerChange: (layerId: string, patch: Partial<CampaignLayer>) => void;
+}
+
+function useLoadedImages(layers: CampaignLayer[]) {
+  const [images, setImages] = useState<Record<string, HTMLImageElement>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const urls = Array.from(
+      new Set(
+        layers
+          .map((l) => l.src)
+          .filter((src): src is string => Boolean(src))
+      )
+    );
+
+    for (const url of urls) {
+      if (images[url]) continue;
+      const img = new window.Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        if (!cancelled) {
+          setImages((prev) => ({ ...prev, [url]: img }));
+        }
+      };
+      img.src = url;
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [layers, images]);
+
+  return images;
+}
+
+export function CampaignCanvas({
+  document,
+  selectedLayerId,
+  zoom,
+  isExporting = false,
+  stageRef,
+  onSelectLayer,
+  onCommitLayerChange,
+}: CampaignCanvasProps) {
+  const internalStageRef = useRef<Konva.Stage | null>(null);
+  const transformerRef = useRef<Konva.Transformer | null>(null);
+  const nodeRefs = useRef<Record<string, Konva.Node | null>>({});
+  const images = useLoadedImages(document.layers);
+
+  const selectedLayer = document.layers.find((l) => l.id === selectedLayerId);
+  const keepRatio =
+    selectedLayer?.type === "source-image" || selectedLayer?.type === "logo";
+
+  useEffect(() => {
+    const tr = transformerRef.current;
+    if (!tr) return;
+    if (
+      !isExporting &&
+      selectedLayerId &&
+      selectedLayer &&
+      !selectedLayer.locked &&
+      selectedLayer.type !== "background" &&
+      nodeRefs.current[selectedLayerId]
+    ) {
+      tr.nodes([nodeRefs.current[selectedLayerId]!]);
+      tr.getLayer()?.batchDraw();
+    } else {
+      tr.nodes([]);
+      tr.getLayer()?.batchDraw();
+    }
+  }, [selectedLayerId, selectedLayer, isExporting, document.layers]);
+
+  function setStageRef(node: Konva.Stage | null) {
+    internalStageRef.current = node;
+    if (stageRef) {
+      stageRef.current = node;
+    }
+  }
+
+  return (
+    <div
+      className="inline-block shadow-2xl rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-black"
+      style={{
+        width: document.width * zoom,
+        height: document.height * zoom,
+      }}
+    >
+      <Stage
+        ref={setStageRef}
+        width={document.width * zoom}
+        height={document.height * zoom}
+        scaleX={zoom}
+        scaleY={zoom}
+        onMouseDown={(e) => {
+          if (e.target === e.target.getStage()) {
+            onSelectLayer(null);
+          }
+        }}
+        onTouchStart={(e) => {
+          if (e.target === e.target.getStage()) {
+            onSelectLayer(null);
+          }
+        }}
+      >
+        <Layer>
+          {document.layers.map((layer) => {
+            if (!layer.visible) return null;
+
+            const commonProps = {
+              x: layer.x,
+              y: layer.y,
+              scaleX: layer.scaleX,
+              scaleY: layer.scaleY,
+              rotation: layer.rotation,
+              opacity: layer.opacity,
+              draggable: !layer.locked && layer.type !== "background",
+              onClick: () => {
+                if (layer.type !== "background") {
+                  onSelectLayer(layer.id);
+                } else {
+                  onSelectLayer(null);
+                }
+              },
+              onTap: () => {
+                if (layer.type !== "background") {
+                  onSelectLayer(layer.id);
+                } else {
+                  onSelectLayer(null);
+                }
+              },
+              onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => {
+                onCommitLayerChange(layer.id, {
+                  x: Math.round(e.target.x()),
+                  y: Math.round(e.target.y()),
+                });
+              },
+              onTransformEnd: (e: Konva.KonvaEventObject<Event>) => {
+                const node = e.target;
+                const scaleX = node.scaleX();
+                const scaleY = node.scaleY();
+                node.scaleX(1);
+                node.scaleY(1);
+                onCommitLayerChange(layer.id, {
+                  x: Math.round(node.x()),
+                  y: Math.round(node.y()),
+                  width: Math.max(20, Math.round(layer.width * scaleX)),
+                  height: Math.max(20, Math.round(layer.height * scaleY)),
+                  rotation: Math.round(node.rotation()),
+                  scaleX: 1,
+                  scaleY: 1,
+                });
+              },
+            };
+
+            if (layer.type === "background") {
+              const hasGradient = Boolean(layer.gradientTo);
+              return (
+                <Rect
+                  key={layer.id}
+                  ref={(node) => {
+                    nodeRefs.current[layer.id] = node;
+                  }}
+                  x={0}
+                  y={0}
+                  width={document.width}
+                  height={document.height}
+                  opacity={layer.opacity}
+                  fill={hasGradient ? undefined : layer.backgroundColor ?? "#0f172a"}
+                  fillLinearGradientStartPoint={
+                    hasGradient ? { x: 0, y: 0 } : undefined
+                  }
+                  fillLinearGradientEndPoint={
+                    hasGradient
+                      ? { x: document.width, y: document.height }
+                      : undefined
+                  }
+                  fillLinearGradientColorStops={
+                    hasGradient
+                      ? [
+                          0,
+                          layer.backgroundColor ?? "#0f172a",
+                          1,
+                          layer.gradientTo ?? "#1e293b",
+                        ]
+                      : undefined
+                  }
+                  onClick={() => onSelectLayer(null)}
+                  onTap={() => onSelectLayer(null)}
+                />
+              );
+            }
+
+            if (layer.type === "overlay") {
+              return (
+                <Rect
+                  key={layer.id}
+                  ref={(node) => {
+                    nodeRefs.current[layer.id] = node;
+                  }}
+                  {...commonProps}
+                  width={layer.width}
+                  height={layer.height}
+                  fill={layer.backgroundColor ?? "#000000"}
+                />
+              );
+            }
+
+            if (layer.type === "shape") {
+              if (layer.shapeKind === "circle") {
+                return (
+                  <Circle
+                    key={layer.id}
+                    ref={(node) => {
+                      nodeRefs.current[layer.id] = node;
+                    }}
+                    {...commonProps}
+                    radius={Math.min(layer.width, layer.height) / 2}
+                    offsetX={-layer.width / 2}
+                    offsetY={-layer.height / 2}
+                    fill={layer.backgroundColor ?? "#14b8a6"}
+                  />
+                );
+              }
+              return (
+                <Rect
+                  key={layer.id}
+                  ref={(node) => {
+                    nodeRefs.current[layer.id] = node;
+                  }}
+                  {...commonProps}
+                  width={layer.width}
+                  height={layer.height}
+                  cornerRadius={
+                    layer.shapeKind === "pill" ? 999 : layer.borderRadius ?? 16
+                  }
+                  fill={layer.backgroundColor ?? "#14b8a6"}
+                />
+              );
+            }
+
+            if (layer.type === "source-image" || layer.type === "logo") {
+              const img = layer.src ? images[layer.src] : undefined;
+              if (!img) {
+                return (
+                  <Rect
+                    key={layer.id}
+                    ref={(node) => {
+                      nodeRefs.current[layer.id] = node;
+                    }}
+                    {...commonProps}
+                    width={layer.width}
+                    height={layer.height}
+                    fill="#1e293b"
+                    cornerRadius={layer.borderRadius ?? 12}
+                  />
+                );
+              }
+              return (
+                <KonvaImage
+                  key={layer.id}
+                  ref={(node) => {
+                    nodeRefs.current[layer.id] = node;
+                  }}
+                  {...commonProps}
+                  image={img}
+                  width={layer.width}
+                  height={layer.height}
+                  cornerRadius={layer.borderRadius ?? 0}
+                />
+              );
+            }
+
+            if (layer.type === "cta") {
+              return (
+                <Group
+                  key={layer.id}
+                  ref={(node) => {
+                    nodeRefs.current[layer.id] = node;
+                  }}
+                  {...commonProps}
+                  width={layer.width}
+                  height={layer.height}
+                >
+                  <Rect
+                    width={layer.width}
+                    height={layer.height}
+                    fill={layer.backgroundColor ?? "#14b8a6"}
+                    cornerRadius={layer.borderRadius ?? 999}
+                  />
+                  <Text
+                    width={layer.width}
+                    height={layer.height}
+                    text={layer.text ?? "Learn more"}
+                    fontFamily={layer.fontFamily ?? "Inter, sans-serif"}
+                    fontSize={layer.fontSize ?? 24}
+                    fontStyle={layer.fontWeight ?? "600"}
+                    fill={layer.fill ?? "#042f2e"}
+                    align="center"
+                    verticalAlign="middle"
+                  />
+                </Group>
+              );
+            }
+
+            return (
+              <Text
+                key={layer.id}
+                ref={(node) => {
+                  nodeRefs.current[layer.id] = node;
+                }}
+                {...commonProps}
+                width={layer.width}
+                height={layer.height}
+                text={layer.text ?? ""}
+                fontFamily={layer.fontFamily ?? "Inter, sans-serif"}
+                fontSize={layer.fontSize ?? 32}
+                fontStyle={layer.fontWeight ?? "600"}
+                fill={layer.fill ?? "#ffffff"}
+                align={layer.align ?? "left"}
+              />
+            );
+          })}
+
+          {!isExporting ? (
+            <Transformer
+              ref={transformerRef}
+              keepRatio={keepRatio}
+              borderStroke="#14b8a6"
+              borderStrokeWidth={2}
+              anchorStroke="#14b8a6"
+              anchorFill="#ffffff"
+              anchorSize={9}
+              anchorCornerRadius={2}
+              rotateEnabled
+            />
+          ) : null}
+        </Layer>
+      </Stage>
+    </div>
+  );
+}

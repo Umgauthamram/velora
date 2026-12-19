@@ -1,0 +1,151 @@
+"use client";
+
+import type { CampaignLayer } from "../../lib/campaign/types.ts";
+
+interface PropertiesPanelProps {
+  layer: CampaignLayer | null;
+  onChange: (layerId: string, patch: Partial<CampaignLayer>) => void;
+}
+
+export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
+  if (!layer) {
+    return (
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 text-xs text-[var(--text-secondary)]">
+        Select a layer on the canvas or in the Layers list to edit its
+        properties.
+      </div>
+    );
+  }
+
+  const isTextLike =
+    layer.type === "brand-text" ||
+    layer.type === "headline" ||
+    layer.type === "supporting-text" ||
+    layer.type === "cta";
+
+  return (
+    <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-[var(--text-primary)]">
+          {layer.name}
+        </span>
+        <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+          {layer.type}
+        </span>
+      </div>
+
+      {isTextLike ? (
+        <div className="space-y-2">
+          <label className="block space-y-1">
+            <span className="text-[var(--text-secondary)]">Text</span>
+            <textarea
+              rows={2}
+              value={layer.text ?? ""}
+              onChange={(e) => onChange(layer.id, { text: e.target.value })}
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent-brand)]"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block space-y-1">
+              <span className="text-[var(--text-secondary)]">Font size</span>
+              <input
+                type="number"
+                min={10}
+                max={180}
+                value={layer.fontSize ?? 24}
+                onChange={(e) =>
+                  onChange(layer.id, {
+                    fontSize: Math.max(10, Number(e.target.value) || 24),
+                  })
+                }
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[var(--text-secondary)]">Text colour</span>
+              <input
+                type="color"
+                value={layer.fill ?? "#ffffff"}
+                onChange={(e) => onChange(layer.id, { fill: e.target.value })}
+                className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 cursor-pointer"
+              />
+            </label>
+          </div>
+          {layer.type !== "cta" ? (
+            <label className="block space-y-1">
+              <span className="text-[var(--text-secondary)]">Alignment</span>
+              <div className="grid grid-cols-3 gap-1">
+                {(["left", "center", "right"] as const).map((align) => (
+                  <button
+                    key={align}
+                    type="button"
+                    onClick={() => onChange(layer.id, { align })}
+                    className={`h-7 rounded-md border text-[11px] capitalize cursor-pointer ${
+                      (layer.align ?? "left") === align
+                        ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {align}
+                  </button>
+                ))}
+              </div>
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+
+      {layer.type === "background" ||
+      layer.type === "cta" ||
+      layer.type === "shape" ||
+      layer.type === "overlay" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block space-y-1">
+            <span className="text-[var(--text-secondary)]">
+              {layer.type === "background" ? "Primary colour" : "Fill colour"}
+            </span>
+            <input
+              type="color"
+              value={layer.backgroundColor ?? "#14b8a6"}
+              onChange={(e) =>
+                onChange(layer.id, { backgroundColor: e.target.value })
+              }
+              className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 cursor-pointer"
+            />
+          </label>
+          {layer.type === "background" ? (
+            <label className="block space-y-1">
+              <span className="text-[var(--text-secondary)]">Gradient end</span>
+              <input
+                type="color"
+                value={layer.gradientTo ?? layer.backgroundColor ?? "#1e293b"}
+                onChange={(e) =>
+                  onChange(layer.id, { gradientTo: e.target.value })
+                }
+                className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 cursor-pointer"
+              />
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+
+      <label className="block space-y-1">
+        <div className="flex items-center justify-between text-[var(--text-secondary)]">
+          <span>Opacity</span>
+          <span>{Math.round(layer.opacity * 100)}%</span>
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={layer.opacity}
+          onChange={(e) =>
+            onChange(layer.id, { opacity: Number(e.target.value) })
+          }
+          className="w-full accent-[var(--accent-brand)] cursor-pointer"
+        />
+      </label>
+    </div>
+  );
+}

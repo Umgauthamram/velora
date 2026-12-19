@@ -24,6 +24,7 @@
     "drizzle-orm": "^0.45.4",
     "geist": "^1.10.0",
     "gsap": "^3.15.1",
+    "konva": "^10.14.0",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "next-auth": "5.0.0-beta.32",
@@ -31,6 +32,7 @@
     "nodemailer": "^10.6.7",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-konva": "^19.3.2",
     "sonner": "^2.0.8",
     "three": "^0.187.0",
     "veeshree": "^1.0.0-rc.1"

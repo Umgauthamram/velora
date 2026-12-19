@@ -1,17 +1,21 @@
 "use client";
 
 import { Copy, Sparkles } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import {
   generateCampaignRecommendations,
   type CampaignBriefInput,
+  type CampaignCategory,
   type CampaignGoal,
   type CampaignPlatform,
   type CampaignTone,
 } from "../../lib/campaign/recommendations.ts";
 
 interface SuggestionsPanelProps {
+  brief: CampaignBriefInput;
+  variantIdx: number;
+  onChangeBrief: (next: CampaignBriefInput) => void;
+  onChangeVariantIdx: (idx: number) => void;
   onApplyToCanvas: (values: {
     brandName: string;
     headline: string;
@@ -20,19 +24,16 @@ interface SuggestionsPanelProps {
   }) => void;
 }
 
-export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
-  const [brief, setBrief] = useState<CampaignBriefInput>({
-    brandName: "NOIR",
-    productType: "Luxury perfume",
-    audience: "Young professionals",
-    goal: "launch",
-    tone: "premium",
-    platform: "instagram",
-  });
-  const [variantIdx, setVariantIdx] = useState(0);
-
+export function SuggestionsPanel({
+  brief,
+  variantIdx,
+  onChangeBrief,
+  onChangeVariantIdx,
+  onApplyToCanvas,
+}: SuggestionsPanelProps) {
   const rec = generateCampaignRecommendations(brief);
-  const activeVariant = rec.variants[variantIdx % rec.variants.length] ?? rec.variants[0];
+  const safeIdx = variantIdx % rec.variants.length;
+  const activeVariant = rec.variants[safeIdx] ?? rec.variants[0];
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-xs">
@@ -49,9 +50,10 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <span className="text-[var(--text-secondary)]">Brand</span>
           <input
             type="text"
+            placeholder="Brand name"
             value={brief.brandName}
             onChange={(e) =>
-              setBrief((b) => ({ ...b, brandName: e.target.value }))
+              onChangeBrief({ ...brief, brandName: e.target.value })
             }
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
           />
@@ -60,9 +62,44 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <span className="text-[var(--text-secondary)]">Product</span>
           <input
             type="text"
+            placeholder="Product name"
             value={brief.productType}
             onChange={(e) =>
-              setBrief((b) => ({ ...b, productType: e.target.value }))
+              onChangeBrief({ ...brief, productType: e.target.value })
+            }
+            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-[var(--text-secondary)]">Category</span>
+          <select
+            value={brief.category ?? "general"}
+            onChange={(e) => {
+              onChangeVariantIdx(0);
+              onChangeBrief({
+                ...brief,
+                category: e.target.value as CampaignCategory,
+              });
+            }}
+            className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
+          >
+            <option value="general">Auto-detect</option>
+            <option value="fragrance">Fragrance</option>
+            <option value="footwear">Footwear</option>
+            <option value="skincare">Skincare</option>
+            <option value="apparel">Apparel</option>
+            <option value="electronics">Electronics</option>
+            <option value="home">Home & Living</option>
+          </select>
+        </label>
+        <label className="block space-y-1">
+          <span className="text-[var(--text-secondary)]">Audience</span>
+          <input
+            type="text"
+            placeholder="Target audience"
+            value={brief.audience}
+            onChange={(e) =>
+              onChangeBrief({ ...brief, audience: e.target.value })
             }
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
           />
@@ -72,11 +109,11 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <select
             value={brief.goal}
             onChange={(e) => {
-              setVariantIdx(0);
-              setBrief((b) => ({
-                ...b,
+              onChangeVariantIdx(0);
+              onChangeBrief({
+                ...brief,
                 goal: e.target.value as CampaignGoal,
-              }));
+              });
             }}
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
           >
@@ -91,11 +128,11 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <select
             value={brief.tone}
             onChange={(e) => {
-              setVariantIdx(0);
-              setBrief((b) => ({
-                ...b,
+              onChangeVariantIdx(0);
+              onChangeBrief({
+                ...brief,
                 tone: e.target.value as CampaignTone,
-              }));
+              });
             }}
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
           >
@@ -110,10 +147,10 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <select
             value={brief.platform}
             onChange={(e) =>
-              setBrief((b) => ({
-                ...b,
+              onChangeBrief({
+                ...brief,
                 platform: e.target.value as CampaignPlatform,
-              }))
+              })
             }
             className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
           >
@@ -129,9 +166,9 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           <button
             key={variant.label}
             type="button"
-            onClick={() => setVariantIdx(idx)}
+            onClick={() => onChangeVariantIdx(idx)}
             className={`h-7 rounded-md border text-[10px] font-medium cursor-pointer ${
-              idx === variantIdx % rec.variants.length
+              idx === safeIdx
                 ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
                 : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
             }`}
@@ -158,7 +195,7 @@ export function SuggestionsPanel({ onApplyToCanvas }: SuggestionsPanelProps) {
           type="button"
           onClick={() => {
             onApplyToCanvas({
-              brandName: brief.brandName.trim() || "NOIR",
+              brandName: brief.brandName.trim() || "Brand",
               headline: activeVariant.headline,
               supportingText: activeVariant.supportingText,
               cta: activeVariant.cta,

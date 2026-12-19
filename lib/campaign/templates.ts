@@ -122,22 +122,22 @@ export function buildTemplateDocument(
   const { isWide, padX, top, bottom } = getSafeInsets(format);
   const contentW = width - padX * 2;
 
-  const brandText = getExistingLayer(existingDoc, "brand-text")?.text ?? "NOIR";
+  const brandText = getExistingLayer(existingDoc, "brand-text")?.text ?? "BRAND NAME";
   const headlineText =
     getExistingLayer(existingDoc, "headline")?.text ??
     (templateId === "bold-typography"
-      ? "MOVE DIFFERENT."
+      ? "BOLD BY DESIGN."
       : templateId === "cinematic-campaign"
-        ? "After Dusk."
-        : "Your signature. Your scent.");
+        ? "In Focus."
+        : "Your headline here.");
   const supportText =
     getExistingLayer(existingDoc, "supporting-text")?.text ??
     (templateId === "bold-typography"
-      ? "Made for your next move."
-      : "Discover a fragrance of your own.");
+      ? "Made for what comes next."
+      : "Add a short supporting line for your campaign.");
   const ctaText =
     getExistingLayer(existingDoc, "cta")?.text ??
-    (templateId === "luxury-editorial" ? "DISCOVER NOIR" : "EXPLORE");
+    (templateId === "luxury-editorial" ? "DISCOVER MORE" : "EXPLORE");
 
   const imgMeta = getSourceImageMeta(existingDoc, sourceUrl);
   const preservedLogos = getPreservedLogoAndMaskLayers(existingDoc);

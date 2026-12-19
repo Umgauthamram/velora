@@ -27,6 +27,7 @@ import {
   reflowDocumentToFormat,
   type CampaignTemplateId,
 } from "../../lib/campaign/templates.ts";
+import type { CampaignBriefInput } from "../../lib/campaign/recommendations.ts";
 import { DEFAULT_CAMPAIGN_FORMATS } from "../../lib/campaign/types.ts";
 import { AppShell } from "../layout/AppShell.tsx";
 import { CampaignToolbar } from "./CampaignToolbar.tsx";
@@ -83,6 +84,16 @@ export function CampaignWorkspace({
   const [maskBrushMode, setMaskBrushMode] = useState<"keep" | "erase">("keep");
   const [maskBrushSize, setMaskBrushSize] = useState(0.025);
   const [activeTab, setActiveTab] = useState<"design" | "photo" | "copy" | "layers">("design");
+  const [brief, setBrief] = useState<CampaignBriefInput>({
+    brandName: "",
+    productType: "",
+    category: "general",
+    audience: "",
+    goal: "launch",
+    tone: "premium",
+    platform: "instagram",
+  });
+  const [variantIdx, setVariantIdx] = useState(0);
   const [activeTemplateId, setActiveTemplateId] =
     useState<CampaignTemplateId>("luxury-editorial");
   const [palette, setPalette] = useState<string[]>([]);
@@ -686,6 +697,10 @@ export function CampaignWorkspace({
 
                   {activeTab === "copy" ? (
                     <SuggestionsPanel
+                      brief={brief}
+                      variantIdx={variantIdx}
+                      onChangeBrief={setBrief}
+                      onChangeVariantIdx={setVariantIdx}
                       onApplyToCanvas={({
                         brandName,
                         headline,

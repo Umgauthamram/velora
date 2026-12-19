@@ -3,10 +3,19 @@ import type { CampaignTemplateId } from "./templates.ts";
 export type CampaignGoal = "launch" | "awareness" | "conversion" | "seasonal";
 export type CampaignTone = "premium" | "minimal" | "bold" | "editorial";
 export type CampaignPlatform = "instagram" | "linkedin" | "poster";
+export type CampaignCategory =
+  | "general"
+  | "fragrance"
+  | "footwear"
+  | "skincare"
+  | "apparel"
+  | "electronics"
+  | "home";
 
 export interface CampaignBriefInput {
   brandName: string;
   productType: string;
+  category?: CampaignCategory;
   audience: string;
   goal: CampaignGoal;
   tone: CampaignTone;
@@ -28,39 +37,94 @@ export interface CampaignRecommendation {
   hashtags: string[];
   recommendedTemplateId: CampaignTemplateId;
   recommendedFilterPreset: string;
+  detectedCategory: CampaignCategory;
   variants: CampaignCopyVariant[];
+}
+
+export function detectProductCategory(
+  productType: string,
+  explicit?: CampaignCategory
+): CampaignCategory {
+  if (explicit && explicit !== "general") return explicit;
+  const lower = productType.toLowerCase();
+  if (/\b(perfume|fragrance|cologne|scent|eau de)\b/.test(lower)) {
+    return "fragrance";
+  }
+  if (/\b(shoe|shoes|sneaker|sneakers|boot|boots|footwear|runner|running)\b/.test(lower)) {
+    return "footwear";
+  }
+  if (/\b(serum|skincare|cream|lotion|cleanser|moisturizer|cosmetic|beauty)\b/.test(lower)) {
+    return "skincare";
+  }
+  if (/\b(shirt|jacket|dress|coat|hoodie|apparel|fashion|clothing|watch|bag)\b/.test(lower)) {
+    return "apparel";
+  }
+  if (/\b(phone|laptop|headphone|speaker|camera|watch|audio|tech|device|gadget)\b/.test(lower)) {
+    return "electronics";
+  }
+  if (/\b(lamp|chair|vase|mug|kettle|candle|home|furniture|ceramic|linen)\b/.test(lower)) {
+    return "home";
+  }
+  return "general";
+}
+
+function getCategoryLeadLine(category: CampaignCategory, product: string): string {
+  switch (category) {
+    case "fragrance":
+      return "A signature presence.";
+    case "footwear":
+      return "Built for every stride.";
+    case "skincare":
+      return "Care crafted for daily glow.";
+    case "apparel":
+      return "Tailored for everyday movement.";
+    case "electronics":
+      return "Precision engineered for daily use.";
+    case "home":
+      return "Designed to live with you.";
+    default:
+      return product ? `Introducing ${product}.` : "Made for what matters next.";
+  }
+}
+
+function toHashtag(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9]/g, "");
+  return cleaned ? `#${cleaned}` : "";
 }
 
 export function generateCampaignRecommendations(
   input: CampaignBriefInput
 ): CampaignRecommendation {
-  const brand = input.brandName.trim() || "NOIR";
-  const product = input.productType.trim() || "signature collection";
-  const audience = input.audience.trim() || "modern creators";
+  const brand = input.brandName.trim() || "Brand";
+  const product = input.productType.trim() || "new release";
+  const audience = input.audience.trim();
+  const category = detectProductCategory(product, input.category);
+  const categoryLead = getCategoryLeadLine(category, product);
+  const audiencePhrase = audience ? ` for ${audience}` : "";
 
   let variants: CampaignCopyVariant[] = [];
 
   if (input.goal === "launch") {
     variants = [
       {
-        label: "Signature",
+        label: "Primary",
         headline:
           input.tone === "bold"
-            ? `MEET THE NEW ${brand.toUpperCase()}.`
-            : "Your signature. Your scent.",
-        supportingText: `Discover ${product}, crafted for ${audience}.`,
+            ? `MEET ${product.toUpperCase()}.`
+            : categoryLead,
+        supportingText: `Introducing ${product} by ${brand}${audiencePhrase}.`,
         cta: input.tone === "premium" ? `Discover ${brand}` : "Shop the launch",
       },
       {
         label: "Quiet",
         headline: `Introducing ${product}.`,
-        supportingText: `A considered release from ${brand}.`,
+        supportingText: `A considered release from ${brand}${audiencePhrase}.`,
         cta: "Explore",
       },
       {
         label: "Direct",
-        headline: `Made for your next chapter.`,
-        supportingText: `${brand} presents ${product} for ${audience}.`,
+        headline: `${brand}. Now launching.`,
+        supportingText: `${product}, thoughtfully crafted${audiencePhrase}.`,
         cta: "View release",
       },
     ];
@@ -70,8 +134,8 @@ export function generateCampaignRecommendations(
         label: "Primary",
         headline:
           input.tone === "bold"
-            ? `ELEVATE YOUR ${product.toUpperCase()}.`
-            : `The ${product} made for ${audience}.`,
+            ? `UPGRADE YOUR ${product.toUpperCase()}.`
+            : `The ${product} made${audiencePhrase || " for today"}.`,
         supportingText: `Available now from ${brand}.`,
         cta: "Shop now",
       },
@@ -83,7 +147,7 @@ export function generateCampaignRecommendations(
       },
       {
         label: "Editorial",
-        headline: `Chosen with intention.`,
+        headline: "Chosen with intention.",
         supportingText: `${product} — ready when you are.`,
         cta: "Discover more",
       },
@@ -93,19 +157,19 @@ export function generateCampaignRecommendations(
       {
         label: "Edit",
         headline: `A seasonal edit by ${brand}.`,
-        supportingText: `Curated ${product} for ${audience}.`,
+        supportingText: `Curated ${product}${audiencePhrase}.`,
         cta: "View collection",
       },
       {
         label: "Mood",
-        headline: `Form, light, and season.`,
-        supportingText: `${brand} — new perspectives on ${product}.`,
+        headline: "Form, light, and season.",
+        supportingText: `${brand} — a fresh take on ${product}.`,
         cta: "Explore the edit",
       },
       {
         label: "Brief",
-        headline: `The season begins here.`,
-        supportingText: `Introducing ${product}.`,
+        headline: "The season begins here.",
+        supportingText: `Discover ${product}${audiencePhrase}.`,
         cta: "Shop the edit",
       },
     ];
@@ -114,18 +178,18 @@ export function generateCampaignRecommendations(
       {
         label: "Story",
         headline: `${brand} — ${product}.`,
-        supportingText: `Crafted with intention for ${audience}.`,
+        supportingText: `${categoryLead}${audience ? ` Made for ${audience}.` : ""}`,
         cta: "Learn more",
       },
       {
         label: "Identity",
-        headline: `Less noise. More presence.`,
+        headline: "Less noise. More presence.",
         supportingText: `A closer look at ${brand}.`,
         cta: `Discover ${brand}`,
       },
       {
         label: "Minimal",
-        headline: `Quietly distinctive.`,
+        headline: "Quietly distinctive.",
         supportingText: `${product} by ${brand}.`,
         cta: "Explore",
       },
@@ -153,14 +217,14 @@ export function generateCampaignRecommendations(
           : "warm-ivory";
 
   const hashtags = [
-    `#${brand.replace(/\s+/g, "")}`,
-    `#${product.replace(/\s+/g, "")}`,
+    toHashtag(brand),
+    toHashtag(product),
     input.platform === "linkedin" ? "#BrandDesign" : "#CampaignStudio",
-  ];
+  ].filter(Boolean);
 
   const caption =
     input.platform === "linkedin"
-      ? `${primary.headline} ${primary.supportingText} Discover more from ${brand}. ${hashtags.join(" ")}`
+      ? `${primary.headline} ${primary.supportingText} ${hashtags.join(" ")}`
       : `${primary.headline}\n${primary.supportingText}\n\n${hashtags.join(" ")}`;
 
   return {
@@ -171,6 +235,7 @@ export function generateCampaignRecommendations(
     hashtags,
     recommendedTemplateId,
     recommendedFilterPreset,
+    detectedCategory: category,
     variants,
   };
 }

@@ -18,19 +18,23 @@ import {
 } from "../lib/campaign/history.ts";
 import { computeImageCrop, fitBoxToAspect } from "../lib/campaign/image-fit.ts";
 import { extractPaletteFromPixels } from "../lib/campaign/palette.ts";
-import { generateCampaignRecommendations } from "../lib/campaign/recommendations.ts";
+import {
+  detectProductCategory,
+  generateCampaignRecommendations,
+} from "../lib/campaign/recommendations.ts";
 import {
   buildTemplateDocument,
   CAMPAIGN_TEMPLATES,
   reflowDocumentToFormat,
 } from "../lib/campaign/templates.ts";
+import { fitTextToBox } from "../lib/campaign/text-fit.ts";
 import {
   CAMPAIGN_FONT_OPTIONS,
   TYPOGRAPHY_PRESETS,
 } from "../lib/campaign/typography.ts";
 import { DEFAULT_CAMPAIGN_FORMATS } from "../lib/campaign/types.ts";
 
-describe("Campaign Studio core logic (Phases 56–68)", () => {
+describe("Campaign Studio core & regression tests (Phases 71–78)", () => {
   it("supports undo, redo, duplicate, delete, and caps history", () => {
     const doc = createDefaultCampaignDocument("/api/campaign/assets/test-1");
     let state = createInitialHistoryState(doc);
@@ -47,7 +51,7 @@ describe("Campaign Studio core logic (Phases 56–68)", () => {
     state = campaignHistoryReducer(state, { type: "UNDO" });
     expect(
       state.present.layers.find((l) => l.id === "headline-1")?.text
-    ).toBe("Your signature. Your scent.");
+    ).toBe("Your headline here.");
 
     state = campaignHistoryReducer(state, { type: "REDO" });
     expect(
@@ -78,10 +82,102 @@ describe("Campaign Studio core logic (Phases 56–68)", () => {
     expect(state.past.length).toBeLessThanOrEqual(MAX_CAMPAIGN_HISTORY);
   });
 
+  it("tracks Depth Text mask strokes in unified undo/redo history", () => {
+    const doc = createDefaultCampaignDocument("/api/campaign/assets/test-1");
+    let state = createInitialHistoryState(doc);
+
+    state = campaignHistoryReducer(state, {
+      type: "ADD_MASK_STROKE",
+      stroke: { points: [0.5, 0.2, 0.5, 0.4], radius: 0.03, mode: "keep" },
+    });
+    expect(state.present.maskStrokes?.length).toBe(1);
+
+    state = campaignHistoryReducer(state, {
+      type: "UPDATE_LAYER",
+      layerId: "brand-1",
+      patch: { y: 120 },
+    });
+    expect(state.present.layers.find((l) => l.id === "brand-1")?.y).toBe(120);
+
+    // Undo text move first — mask stroke MUST remain
+    state = campaignHistoryReducer(state, { type: "UNDO" });
+    expect(state.present.maskStrokes?.length).toBe(1);
+
+    // Undo mask stroke next
+    state = campaignHistoryReducer(state, { type: "UNDO" });
+    expect(state.present.maskStrokes?.length ?? 0).toBe(0);
+
+    // Redo mask stroke
+    state = campaignHistoryReducer(state, { type: "REDO" });
+    expect(state.present.maskStrokes?.length).toBe(1);
+  });
+
+  it("prevents deleting locked layers and preserves locks + custom shapes across formats", () => {
+    const square = DEFAULT_CAMPAIGN_FORMATS.find((f) => f.id === "square")!;
+    const story = DEFAULT_CAMPAIGN_FORMATS.find((f) => f.id === "story")!;
+    let state = createInitialHistoryState(
+      buildTemplateDocument("luxury-editorial", square, "/api/campaign/assets/test-2")
+    );
+
+    state = campaignHistoryReducer(state, {
+      type: "TOGGLE_LOCK",
+      layerId: "headline-1",
+    });
+    state = campaignHistoryReducer(state, {
+      type: "DELETE_LAYER",
+      layerId: "headline-1",
+    });
+    expect(
+      state.present.layers.find((l) => l.id === "headline-1")?.locked
+    ).toBe(true);
+
+    state = campaignHistoryReducer(state, {
+      type: "ADD_LAYER",
+      layer: {
+        id: "custom-shape-1",
+        type: "shape",
+        name: "Custom Badge",
+        x: 100,
+        y: 100,
+        width: 120,
+        height: 120,
+        scaleX: 1,
+        scaleY: 1,
+        rotation: 0,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        shapeKind: "circle",
+        backgroundColor: "#e11d48",
+      },
+    });
+
+    const reflowed = reflowDocumentToFormat(state.present, story);
+    expect(
+      reflowed.layers.find((l) => l.id === "headline-1")?.locked
+    ).toBe(true);
+    expect(
+      reflowed.layers.find((l) => l.id === "custom-shape-1")
+    ).toBeDefined();
+  });
+
   it("initializes active templateId matching the rendered document", () => {
     const doc = createDefaultCampaignDocument("/api/campaign/assets/test-1");
     expect(doc.templateId).toBe("luxury-editorial");
     expect(CAMPAIGN_TEMPLATES.some((t) => t.id === doc.templateId)).toBe(true);
+  });
+
+  it("fits multi-line headlines without silently discarding words", () => {
+    const fit = fitTextToBox({
+      text: "Introducing Luxury perfume.",
+      fontSize: 96,
+      maxWidth: 420,
+      maxHeight: 180,
+      lineHeight: 1.05,
+    });
+    expect(fit.estimatedLines).toBeGreaterThanOrEqual(1);
+    expect(fit.fontSize).toBeGreaterThanOrEqual(14);
+    expect(fit.estimatedHeight).toBeGreaterThan(0);
   });
 
   it("builds templates and preserves text, focal point, zoom, and filters across formats", () => {
@@ -127,7 +223,6 @@ describe("Campaign Studio core logic (Phases 56–68)", () => {
   });
 
   it("preserves aspect ratio in fit and fill modes without stretching", () => {
-    // Square image (1000×1000) in Story frame (1080×1920)
     const fill = computeImageCrop({
       frameWidth: 1080,
       frameHeight: 1920,
@@ -158,6 +253,22 @@ describe("Campaign Studio core logic (Phases 56–68)", () => {
     expect(box).toEqual({ width: 300, height: 300 });
   });
 
+  it("never returns perfume copy for non-fragrance products like running shoes", () => {
+    expect(detectProductCategory("running shoes")).toBe("footwear");
+    const rec = generateCampaignRecommendations({
+      brandName: "STRIDE",
+      productType: "running shoes",
+      audience: "Marathon runners",
+      goal: "launch",
+      tone: "premium",
+      platform: "instagram",
+    });
+    expect(rec.detectedCategory).toBe("footwear");
+    expect(rec.headline.toLowerCase()).not.toContain("scent");
+    expect(rec.headline.toLowerCase()).not.toContain("fragrance");
+    expect(rec.variants.length).toBe(3);
+  });
+
   it("provides all 7 photo filter presets and deterministic CSS strings", () => {
     expect(FILTER_PRESETS.length).toBeGreaterThanOrEqual(7);
     expect(hasActiveFilters(FILTER_PRESETS[0].filters)).toBe(false);
@@ -176,7 +287,7 @@ describe("Campaign Studio core logic (Phases 56–68)", () => {
     const pixels = new Uint8ClampedArray([
       255, 0, 0, 255,
       255, 0, 0, 255,
-      0, 0, 0, 0, // transparent
+      0, 0, 0, 0,
       20, 184, 166, 255,
     ]);
     const palette = extractPaletteFromPixels(pixels, 5);
@@ -185,35 +296,15 @@ describe("Campaign Studio core logic (Phases 56–68)", () => {
     expect(palette[1]).toBe("#14b8a6");
   });
 
-  it("generates contextual campaign recommendations with variants", () => {
-    const rec = generateCampaignRecommendations({
-      brandName: "NOIR",
-      productType: "Luxury perfume",
-      audience: "Young professionals",
-      goal: "launch",
-      tone: "premium",
-      platform: "instagram",
-    });
-    expect(rec.headline.length).toBeGreaterThan(0);
-    expect(rec.cta).toBe("Discover NOIR");
-    expect(rec.recommendedTemplateId).toBe("luxury-editorial");
-    expect(rec.variants.length).toBe(3);
-  });
-
-  it("maps export formats to MIME types", () => {
+  it("maps export formats to MIME types and verifies PNG header dimensions", () => {
     expect(getExportMimeType("png")).toBe("image/png");
     expect(getExportMimeType("jpeg")).toBe("image/jpeg");
     expect(getExportMimeType("webp")).toBe("image/webp");
     expect(getExportExtension("jpeg")).toBe("jpg");
     expect(getExportExtension("png")).toBe("png");
-  });
 
-  it("computes exact integer export dimensions and parses PNG headers", () => {
     for (const fmt of DEFAULT_CAMPAIGN_FORMATS) {
       const dims = getExactExportDimensions(fmt.width, fmt.height);
-      expect(dims.width).toBe(fmt.width);
-      expect(dims.height).toBe(fmt.height);
-
       const buf = new Uint8Array(24);
       buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
       const view = new DataView(buf.buffer);

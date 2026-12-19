@@ -7,7 +7,6 @@ import { StudioSkeleton } from "../../components/ui/PageSkeletons.tsx";
 import { requireActiveSession } from "../../lib/auth/session.ts";
 import { getDb } from "../../lib/db/index.ts";
 import { assets, projectAssets, projects } from "../../lib/db/schema.ts";
-import { toBrowserAssetUrl } from "../../lib/storage/blob.ts";
 
 export interface CampaignInitialAsset {
   id: string;
@@ -89,7 +88,7 @@ async function CampaignGate({ assetId }: { assetId?: string }) {
     } else {
       initialAsset = {
         id: ownedAsset.id,
-        url: toBrowserAssetUrl(ownedAsset.id, ownedAsset.storageKey),
+        url: `/api/campaign/assets/${encodeURIComponent(ownedAsset.id)}`,
         mimeType: ownedAsset.mimeType,
         label: `Asset ${ownedAsset.id.slice(0, 8)}`,
       };
@@ -121,7 +120,7 @@ async function CampaignGate({ assetId }: { assetId?: string }) {
     )
     .map((row) => ({
       id: row.id,
-      url: toBrowserAssetUrl(row.id, row.storageKey),
+      url: `/api/campaign/assets/${encodeURIComponent(row.id)}`,
       mimeType: row.mimeType,
       projectName: row.projectName,
       createdAt: row.createdAt.toISOString(),

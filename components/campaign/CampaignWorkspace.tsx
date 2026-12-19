@@ -9,6 +9,7 @@ import type {
   CampaignInitialAsset,
   CampaignProjectImageOption,
 } from "../../app/campaign/page.tsx";
+import { validateAndCreateLocalImageUrl } from "../../lib/campaign/asset-loader.ts";
 import {
   campaignHistoryReducer,
   createDefaultCampaignDocument,
@@ -99,19 +100,29 @@ export function CampaignWorkspace({
     });
   }
 
-  function handleLocalFile(file: File) {
-    const allowed = ["image/png", "image/jpeg", "image/webp"];
-    if (!allowed.includes(file.type)) {
-      toast.error("Please upload a PNG, JPEG, or WebP image.");
+  const objectUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  async function handleLocalFile(file: File) {
+    const result = await validateAndCreateLocalImageUrl(file);
+    if (!result.ok) {
+      toast.error(result.error);
       return;
     }
-    if (file.size > 15 * 1024 * 1024) {
-      toast.error("Image must be 15 MB or smaller.");
-      return;
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
     }
-    const objectUrl = URL.createObjectURL(file);
+    objectUrlRef.current = result.url;
     openImageInEditor({
-      url: objectUrl,
+      url: result.url,
       label: file.name,
     });
   }

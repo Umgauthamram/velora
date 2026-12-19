@@ -16,3 +16,21 @@
 - **Phase 50–51**: Added rule-based contextual campaign recommendations (`lib/campaign/recommendations.ts`, `SuggestionsPanel.tsx`) integrated with Velora UI tokens.
 - **Phase 52–53**: Added resolution-independent PNG/JPEG/WebP export (`lib/campaign/export.ts`, `ExportDialog.tsx`).
 - **Phase 54–55**: Added `tests/campaign.test.ts` (5 tests). Final verification: `pnpm.cmd lint` (0 errors), `pnpm.cmd typecheck` (0 errors), `pnpm.cmd test` (7 files, 44 tests passed), `pnpm.cmd build` (passed).
+
+## Phases 56–70 Summary (Campaign Studio V2)
+- **Phase 56**: Baseline confirmed at commit `55310d0` on `main`.
+- **Phase 57 (`394cd5c`)**: Fixed confirmed `1079×1079` / `1079×1919` export bug by replacing `pixelRatio: 1 / zoom` with exact integer `exportStageToBlob()` rendering (`pixelRatio: 1`, temporarily resetting stage transform/size, hiding `Transformer` and `.export-exclude` overlays, exporting via `canvas.toBlob()`). Added `parsePngDimensions()` header verifier.
+- **Phase 58 (`3a799be`)**: Added distortion-free image fitting (`lib/campaign/image-fit.ts`: `fit`, `fill`, `original`), proportional crop around `(focalX, focalY)`, zoom, rotation, flipX, corner radius, and reset controls in `PropertiesPanel`.
+- **Phase 59–60 (`8ff3aed`)**: Built 6 art-directed templates (`luxury-editorial`, `bold-typography`, `modern-magazine`, `minimal-product`, `cinematic-campaign`, `website-hero`) with visual mini-previews and format-aware `reflowDocumentToFormat()` preserving user copy, image focal point/zoom/flip/filters, logos, and foreground mask. Initialized `templateId` to `"luxury-editorial"` so the active indicator always matches the rendered canvas.
+- **Phase 61 (`3d55666`)**: Added non-destructive photo grading (`lib/campaign/filters.ts`, `FiltersPanel.tsx`) with 7 presets (`Original`, `Studio Clean`, `Warm Ivory`, `Cinematic`, `Midnight`, `Monochrome`, `Vintage Film`), brightness/contrast/saturation/warmth/vignette/fade sliders, grayscale/warm-film toggles, and synchronized grading across base image and foreground mask.
+- **Phase 62 (`5cafc72`)**: Added curated zero-external-dependency campaign fonts and typography presets (`lib/campaign/typography.ts`) plus contextual font family, tracking, line height, uppercase, italic, and outline controls in `PropertiesPanel`.
+- **Phase 63 (`5451668`)**: Added browser-local **Depth Text** manual foreground masking (`lib/campaign/mask.ts`, `DepthTextPanel.tsx`) with reveal/erase brush, adjustable brush size, clear control, and synchronized filtered image compositing above typography. Clearly labeled as manual local mask (no AI segmentation claims).
+- **Phase 64–65 (`156b193`)**: Organized sidebar into clean tabs (`Design`, `Photo`, `Copy`, `Layers`) and made colour palette swatches context-aware (apply to selected text/shape/CTA layer or background) with hex labels.
+- **Phase 66–68**: Upgraded rule-based copy suggestions with 3 variants per goal/tone + recommended template/filter preset (`lib/campaign/recommendations.ts`, `SuggestionsPanel.tsx`). Expanded `tests/campaign.test.ts` to 10 comprehensive tests.
+- **Verification**:
+  - `pnpm.cmd lint`: Passed (0 errors)
+  - `pnpm.cmd typecheck`: Passed (0 errors)
+  - `pnpm.cmd test`: Passed (7 test files, 49 tests)
+  - `pnpm.cmd build`: Passed (25 routes)
+- **Restrictions Honored**: Zero new fal generations, zero AI API calls, zero ticket deductions, `.env.local` and `.env.example` untouched, no automatic push/deploy.
+- **Manual Browser Rehearsal Note**: Please perform a quick signed-in browser check of `/campaign` (upload/project image → switch templates & formats → paint a Depth Text mask → apply a Photo Grade → export Square 1080×1080 and Story 1080×1920 PNGs at non-100% zoom) before pushing/deploying.

@@ -64,12 +64,12 @@ export function LoginForm({
       </header>
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-10">
-        <section className="w-full max-w-md bg-[#15191A]/92 backdrop-blur-md border border-[#293031] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
-          <div className="space-y-2">
-            <h1 className="text-2xl font-medium tracking-tight text-[var(--text-primary)]">
+        <section className="w-full max-w-md bg-[#15191A]/95 backdrop-blur-md border border-[#293031] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+          <div className="space-y-1.5 text-center sm:text-left">
+            <h1 className="text-2xl font-semibold tracking-tight text-[#F4F6F6]">
               Sign in to Velora
             </h1>
-            <p className="text-sm text-[var(--text-secondary)]">
+            <p className="text-sm text-[#A3ADAE] leading-relaxed">
               Continue with Google or enter your email for a one-time code.
             </p>
           </div>
@@ -77,7 +77,7 @@ export function LoginForm({
           {errorMessage ? (
             <div
               role="alert"
-              className="rounded-lg border border-red-300 dark:border-red-800/70 bg-red-100 dark:bg-red-950/60 px-4 py-3 text-sm text-red-700 dark:text-red-300"
+              className="rounded-lg border border-red-800/70 bg-red-950/60 px-4 py-3 text-sm text-red-300"
             >
               {errorMessage}
             </div>
@@ -87,18 +87,18 @@ export function LoginForm({
             <input type="hidden" name="callbackUrl" value={callbackUrl} />
             <button
               type="submit"
-              className="w-full h-10 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] font-medium text-sm hover:opacity-90 transition-opacity cursor-pointer"
+              className="w-full h-11 rounded-lg bg-[#00B0AB] text-[#042F2E] font-semibold text-sm hover:brightness-105 active:brightness-95 transition-all cursor-pointer"
             >
               Continue with Google
             </button>
           </form>
 
-          <div className="relative flex items-center">
-            <div className="flex-grow border-t border-[var(--border-subtle)]" />
-            <span className="px-3 text-xs text-[var(--text-secondary)] uppercase tracking-wider">
+          <div className="relative flex items-center gap-3">
+            <div className="flex-grow border-t border-[#293031]" />
+            <span className="text-xs text-[#7F8B8C] uppercase tracking-wider shrink-0">
               or
             </span>
-            <div className="flex-grow border-t border-[var(--border-subtle)]" />
+            <div className="flex-grow border-t border-[#293031]" />
           </div>
 
           <form action="/verify-email" method="GET" className="space-y-4">
@@ -106,7 +106,7 @@ export function LoginForm({
             <div className="space-y-1.5">
               <label
                 htmlFor="email"
-                className="block text-sm font-medium text-[var(--text-primary)]"
+                className="block text-sm font-medium text-[#E4E9E9]"
               >
                 Email address
               </label>
@@ -117,12 +117,12 @@ export function LoginForm({
                 required
                 autoComplete="email"
                 placeholder="you@example.com"
-                className="w-full h-11 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/70 focus:outline-none focus:border-[var(--accent-brand)]"
+                className="w-full h-11 rounded-lg bg-[#0E1112] border border-[#2F3738] px-3.5 text-sm text-[#F4F6F6] placeholder:text-[#6E7A7B] focus:outline-none focus:border-[#00B0AB] focus:ring-1 focus:ring-[#00B0AB] transition-colors"
               />
             </div>
             <button
               type="submit"
-              className="w-full h-10 rounded-lg bg-[var(--bg-menu)] border border-[var(--border-subtle)] text-[var(--text-primary)] font-medium text-sm hover:opacity-90 transition-opacity cursor-pointer"
+              className="w-full h-11 rounded-lg bg-[#1C2122] border border-[#323A3B] text-[#F4F6F6] font-medium text-sm hover:bg-[#232A2B] hover:border-[#00B0AB]/60 transition-colors cursor-pointer"
             >
               Send code
             </button>

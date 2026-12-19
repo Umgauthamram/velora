@@ -1,7 +1,7 @@
 "use client";
 
 import type Konva from "konva";
-import { FolderOpen, ImagePlus, LayoutTemplate, X } from "lucide-react";
+import { Download, FolderOpen, ImagePlus, LayoutTemplate, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -9,6 +9,11 @@ import type {
   CampaignInitialAsset,
   CampaignProjectImageOption,
 } from "../../app/campaign/page.tsx";
+import {
+  downloadDataUrl,
+  exportStageToDataUrl,
+  type CampaignExportFormat,
+} from "../../lib/campaign/export.ts";
 import { validateAndCreateLocalImageUrl } from "../../lib/campaign/asset-loader.ts";
 import { extractPaletteFromImageUrl } from "../../lib/campaign/palette.ts";
 import {
@@ -24,6 +29,7 @@ import {
 import { DEFAULT_CAMPAIGN_FORMATS } from "../../lib/campaign/types.ts";
 import { AppShell } from "../layout/AppShell.tsx";
 import { CampaignToolbar } from "./CampaignToolbar.tsx";
+import { ExportDialog } from "./ExportDialog.tsx";
 import { FormatSelector } from "./FormatSelector.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
 import { PropertiesPanel } from "./PropertiesPanel.tsx";
@@ -68,6 +74,8 @@ export function CampaignWorkspace({
   );
   const [isDragging, setIsDragging] = useState(false);
   const [showProjectPicker, setShowProjectPicker] = useState(false);
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [activeTemplateId, setActiveTemplateId] =
     useState<CampaignTemplateId>("minimal-luxury");
   const [palette, setPalette] = useState<string[]>([]);
@@ -342,6 +350,14 @@ export function CampaignWorkspace({
                 />
                 <button
                   type="button"
+                  onClick={() => setShowExportDialog(true)}
+                  className="h-8 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+                >
+                  <Download size={14} />
+                  <span>Export</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setSelectedImage(null)}
                   className="h-8 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
                 >
@@ -453,6 +469,7 @@ export function CampaignWorkspace({
                   document={history.present}
                   selectedLayerId={history.selectedLayerId}
                   zoom={zoom}
+                  isExporting={isExporting}
                   stageRef={stageRef}
                   onSelectLayer={(layerId) =>
                     dispatch({ type: "SELECT_LAYER", layerId })
@@ -647,6 +664,41 @@ export function CampaignWorkspace({
             </div>
           </div>
         ) : null}
+        <ExportDialog
+          open={showExportDialog}
+          width={history.present.width}
+          height={history.present.height}
+          onClose={() => setShowExportDialog(false)}
+          onExport={(format: CampaignExportFormat) => {
+            const stage = stageRef.current;
+            if (!stage) {
+              toast.error("Canvas is not ready yet.");
+              return;
+            }
+            setIsExporting(true);
+            requestAnimationFrame(() => {
+              try {
+                const dataUrl = exportStageToDataUrl({
+                  stage,
+                  zoom,
+                  format,
+                });
+                downloadDataUrl(
+                  dataUrl,
+                  `velora-campaign-${history.present.formatId}.${format}`
+                );
+                setShowExportDialog(false);
+                toast.success(`Exported ${format.toUpperCase()} campaign.`);
+              } catch {
+                toast.error(
+                  "Could not export this canvas. Try re-uploading the image."
+                );
+              } finally {
+                setIsExporting(false);
+              }
+            });
+          }}
+        />
       </div>
     </AppShell>
   );

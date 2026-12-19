@@ -10,8 +10,9 @@ import type {
   CampaignProjectImageOption,
 } from "../../app/campaign/page.tsx";
 import {
-  downloadDataUrl,
-  exportStageToDataUrl,
+  downloadBlob,
+  exportStageToBlob,
+  getExportExtension,
   type CampaignExportFormat,
 } from "../../lib/campaign/export.ts";
 import { validateAndCreateLocalImageUrl } from "../../lib/campaign/asset-loader.ts";
@@ -676,19 +677,27 @@ export function CampaignWorkspace({
               return;
             }
             setIsExporting(true);
-            requestAnimationFrame(() => {
+            void (async () => {
               try {
-                const dataUrl = exportStageToDataUrl({
+                // Allow React one frame to hide Transformer/guides before capture.
+                await new Promise<void>((r) =>
+                  requestAnimationFrame(() => r())
+                );
+                const { blob, width, height } = await exportStageToBlob({
                   stage,
-                  zoom,
+                  docWidth: history.present.width,
+                  docHeight: history.present.height,
                   format,
                 });
-                downloadDataUrl(
-                  dataUrl,
-                  `velora-campaign-${history.present.formatId}.${format}`
+                const ext = getExportExtension(format);
+                downloadBlob(
+                  blob,
+                  `velora-campaign-${history.present.formatId}-${width}x${height}.${ext}`
                 );
                 setShowExportDialog(false);
-                toast.success(`Exported ${format.toUpperCase()} campaign.`);
+                toast.success(
+                  `Exported ${width} × ${height} ${format.toUpperCase()} campaign.`
+                );
               } catch {
                 toast.error(
                   "Could not export this canvas. Try re-uploading the image."
@@ -696,7 +705,7 @@ export function CampaignWorkspace({
               } finally {
                 setIsExporting(false);
               }
-            });
+            })();
           }}
         />
       </div>

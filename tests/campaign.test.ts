@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getExportMimeType } from "../lib/campaign/export.ts";
+import {
+  getExactExportDimensions,
+  getExportExtension,
+  getExportMimeType,
+  parsePngDimensions,
+} from "../lib/campaign/export.ts";
 import {
   campaignHistoryReducer,
   createDefaultCampaignDocument,
@@ -117,5 +122,27 @@ describe("Campaign Studio core logic", () => {
     expect(getExportMimeType("png")).toBe("image/png");
     expect(getExportMimeType("jpeg")).toBe("image/jpeg");
     expect(getExportMimeType("webp")).toBe("image/webp");
+    expect(getExportExtension("jpeg")).toBe("jpg");
+    expect(getExportExtension("png")).toBe("png");
+  });
+
+  it("computes exact integer export dimensions and parses PNG headers", () => {
+    for (const fmt of DEFAULT_CAMPAIGN_FORMATS) {
+      const dims = getExactExportDimensions(fmt.width, fmt.height);
+      expect(dims.width).toBe(fmt.width);
+      expect(dims.height).toBe(fmt.height);
+
+      // Build minimal 24-byte PNG header with big-endian width & height
+      const buf = new Uint8Array(24);
+      buf.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+      const view = new DataView(buf.buffer);
+      view.setUint32(16, dims.width, false);
+      view.setUint32(20, dims.height, false);
+      expect(parsePngDimensions(buf)).toEqual({
+        width: fmt.width,
+        height: fmt.height,
+      });
+    }
+    expect(parsePngDimensions(new Uint8Array([1, 2, 3]))).toBeNull();
   });
 });

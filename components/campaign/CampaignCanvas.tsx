@@ -346,7 +346,7 @@ export function CampaignCanvas({
           })}
 
           {!isExporting && document.formatId === "story" ? (
-            <Group listening={false}>
+            <Group name="export-exclude" listening={false}>
               <Rect
                 x={48}
                 y={220}

@@ -18,16 +18,26 @@ import {
   renderFilteredImageCanvas,
 } from "../../lib/campaign/filters.ts";
 import { computeImageCrop } from "../../lib/campaign/image-fit.ts";
-import type { CampaignDocument, CampaignLayer } from "../../lib/campaign/types.ts";
+import { renderMaskedForegroundCanvas } from "../../lib/campaign/mask.ts";
+import type {
+  CampaignDocument,
+  CampaignLayer,
+  CampaignMaskStroke,
+} from "../../lib/campaign/types.ts";
 
 interface CampaignCanvasProps {
   document: CampaignDocument;
   selectedLayerId: string | null;
   zoom: number;
   isExporting?: boolean;
+  isMaskPainting?: boolean;
+  maskBrushMode?: "keep" | "erase";
+  maskBrushSize?: number;
+  maskStrokes?: CampaignMaskStroke[];
   stageRef?: React.RefObject<Konva.Stage | null>;
   onSelectLayer: (layerId: string | null) => void;
   onCommitLayerChange: (layerId: string, patch: Partial<CampaignLayer>) => void;
+  onAddMaskStroke?: (stroke: CampaignMaskStroke) => void;
 }
 
 function useLoadedImages(layers: CampaignLayer[]) {
@@ -68,13 +78,19 @@ export function CampaignCanvas({
   selectedLayerId,
   zoom,
   isExporting = false,
+  isMaskPainting = false,
+  maskBrushMode = "keep",
+  maskBrushSize = 0.06,
+  maskStrokes = [],
   stageRef,
   onSelectLayer,
   onCommitLayerChange,
+  onAddMaskStroke,
 }: CampaignCanvasProps) {
   const internalStageRef = useRef<Konva.Stage | null>(null);
   const transformerRef = useRef<Konva.Transformer | null>(null);
   const nodeRefs = useRef<Record<string, Konva.Node | null>>({});
+  const activeStrokeRef = useRef<number[] | null>(null);
   const images = useLoadedImages(document.layers);
 
   // Cache filtered offscreen canvases by (url + filterSignature) so base image
@@ -98,6 +114,35 @@ export function CampaignCanvas({
     return map;
   }, [document.layers, images]);
 
+  const sourceLayer = document.layers.find((l) => l.type === "source-image");
+  const foregroundMaskCanvas = useMemo(() => {
+    if (!sourceLayer?.src || maskStrokes.length === 0) return null;
+    const rawImg = images[sourceLayer.src];
+    if (!rawImg) return null;
+    const filterSig = hasActiveFilters(sourceLayer.filters)
+      ? `${sourceLayer.src}::${getFilterSignature(sourceLayer.filters)}`
+      : "";
+    const displayImg = (filterSig && filteredCache.get(filterSig)) || rawImg;
+    const crop = computeImageCrop({
+      frameWidth: sourceLayer.width,
+      frameHeight: sourceLayer.height,
+      naturalWidth: sourceLayer.naturalWidth ?? rawImg.naturalWidth,
+      naturalHeight: sourceLayer.naturalHeight ?? rawImg.naturalHeight,
+      fitMode: sourceLayer.fitMode ?? "fill",
+      imageZoom: sourceLayer.imageZoom ?? 1,
+      focalX: sourceLayer.focalX ?? 0.5,
+      focalY: sourceLayer.focalY ?? 0.5,
+    });
+    return renderMaskedForegroundCanvas({
+      image: displayImg,
+      crop,
+      frameWidth: sourceLayer.width,
+      frameHeight: sourceLayer.height,
+      flipX: sourceLayer.flipX,
+      strokes: maskStrokes,
+    });
+  }, [sourceLayer, maskStrokes, images, filteredCache]);
+
   const selectedLayer = document.layers.find((l) => l.id === selectedLayerId);
   const keepRatio =
     selectedLayer?.type === "source-image" || selectedLayer?.type === "logo";
@@ -107,6 +152,7 @@ export function CampaignCanvas({
     if (!tr) return;
     if (
       !isExporting &&
+      !isMaskPainting &&
       selectedLayerId &&
       selectedLayer &&
       !selectedLayer.locked &&
@@ -119,7 +165,18 @@ export function CampaignCanvas({
       tr.nodes([]);
       tr.getLayer()?.batchDraw();
     }
-  }, [selectedLayerId, selectedLayer, isExporting, document.layers]);
+  }, [selectedLayerId, selectedLayer, isExporting, isMaskPainting, document.layers]);
+
+  function getNormalizedPoint(stage: Konva.Stage): [number, number] | null {
+    if (!sourceLayer) return null;
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return null;
+    const docX = pointer.x / zoom;
+    const docY = pointer.y / zoom;
+    const nx = (docX - sourceLayer.x) / Math.max(1, sourceLayer.width);
+    const ny = (docY - sourceLayer.y) / Math.max(1, sourceLayer.height);
+    return [Math.max(0, Math.min(1, nx)), Math.max(0, Math.min(1, ny))];
+  }
 
   function setStageRef(node: Konva.Stage | null) {
     internalStageRef.current = node;
@@ -143,9 +200,46 @@ export function CampaignCanvas({
         scaleX={zoom}
         scaleY={zoom}
         onMouseDown={(e) => {
-          if (e.target === e.target.getStage()) {
+          const stage = e.target.getStage();
+          if (isMaskPainting && stage) {
+            const pt = getNormalizedPoint(stage);
+            if (pt) {
+              activeStrokeRef.current = pt;
+            }
+            return;
+          }
+          if (e.target === stage) {
             onSelectLayer(null);
           }
+        }}
+        onMouseMove={(e) => {
+          if (!isMaskPainting || !activeStrokeRef.current) return;
+          const stage = e.target.getStage();
+          if (!stage) return;
+          const pt = getNormalizedPoint(stage);
+          if (pt) {
+            activeStrokeRef.current.push(pt[0], pt[1]);
+          }
+        }}
+        onMouseUp={() => {
+          if (isMaskPainting && activeStrokeRef.current && onAddMaskStroke) {
+            onAddMaskStroke({
+              points: activeStrokeRef.current,
+              radius: maskBrushSize,
+              mode: maskBrushMode,
+            });
+          }
+          activeStrokeRef.current = null;
+        }}
+        onMouseLeave={() => {
+          if (isMaskPainting && activeStrokeRef.current && onAddMaskStroke) {
+            onAddMaskStroke({
+              points: activeStrokeRef.current,
+              radius: maskBrushSize,
+              mode: maskBrushMode,
+            });
+          }
+          activeStrokeRef.current = null;
         }}
         onTouchStart={(e) => {
           if (e.target === e.target.getStage()) {
@@ -535,6 +629,19 @@ export function CampaignCanvas({
               />
             );
           })}
+
+          {foregroundMaskCanvas && sourceLayer ? (
+            <KonvaImage
+              listening={false}
+              image={foregroundMaskCanvas}
+              x={sourceLayer.x}
+              y={sourceLayer.y}
+              width={sourceLayer.width}
+              height={sourceLayer.height}
+              rotation={sourceLayer.rotation}
+              opacity={sourceLayer.opacity}
+            />
+          ) : null}
 
           {!isExporting && document.formatId === "story" ? (
             <Group name="export-exclude" listening={false}>

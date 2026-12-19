@@ -27,9 +27,11 @@ import {
   reflowDocumentToFormat,
   type CampaignTemplateId,
 } from "../../lib/campaign/templates.ts";
+import type { CampaignMaskStroke } from "../../lib/campaign/types.ts";
 import { DEFAULT_CAMPAIGN_FORMATS } from "../../lib/campaign/types.ts";
 import { AppShell } from "../layout/AppShell.tsx";
 import { CampaignToolbar } from "./CampaignToolbar.tsx";
+import { DepthTextPanel } from "./DepthTextPanel.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
 import { FiltersPanel } from "./FiltersPanel.tsx";
 import { FormatSelector } from "./FormatSelector.tsx";
@@ -78,6 +80,10 @@ export function CampaignWorkspace({
   const [showProjectPicker, setShowProjectPicker] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isMaskPainting, setIsMaskPainting] = useState(false);
+  const [maskBrushMode, setMaskBrushMode] = useState<"keep" | "erase">("keep");
+  const [maskBrushSize, setMaskBrushSize] = useState(0.06);
+  const [maskStrokes, setMaskStrokes] = useState<CampaignMaskStroke[]>([]);
   const [activeTemplateId, setActiveTemplateId] =
     useState<CampaignTemplateId>("luxury-editorial");
   const [palette, setPalette] = useState<string[]>([]);
@@ -472,12 +478,19 @@ export function CampaignWorkspace({
                   selectedLayerId={history.selectedLayerId}
                   zoom={zoom}
                   isExporting={isExporting}
+                  isMaskPainting={isMaskPainting}
+                  maskBrushMode={maskBrushMode}
+                  maskBrushSize={maskBrushSize}
+                  maskStrokes={maskStrokes}
                   stageRef={stageRef}
                   onSelectLayer={(layerId) =>
                     dispatch({ type: "SELECT_LAYER", layerId })
                   }
                   onCommitLayerChange={(layerId, patch) =>
                     dispatch({ type: "UPDATE_LAYER", layerId, patch })
+                  }
+                  onAddMaskStroke={(stroke) =>
+                    setMaskStrokes((prev) => [...prev, stroke])
                   }
                 />
               </div>
@@ -501,6 +514,19 @@ export function CampaignWorkspace({
                         history.present
                       ),
                     });
+                  }}
+                />
+                <DepthTextPanel
+                  isMaskPainting={isMaskPainting}
+                  maskBrushMode={maskBrushMode}
+                  maskBrushSize={maskBrushSize}
+                  strokeCount={maskStrokes.length}
+                  onTogglePainting={() => setIsMaskPainting((v) => !v)}
+                  onChangeBrushMode={setMaskBrushMode}
+                  onChangeBrushSize={setMaskBrushSize}
+                  onClearMask={() => {
+                    setMaskStrokes([]);
+                    setIsMaskPainting(false);
                   }}
                 />
                 <FiltersPanel

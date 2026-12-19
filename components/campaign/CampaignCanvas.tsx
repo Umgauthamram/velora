@@ -1,7 +1,7 @@
 "use client";
 
 import type Konva from "konva";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Circle,
   Group,
@@ -12,6 +12,11 @@ import {
   Text,
   Transformer,
 } from "react-konva";
+import {
+  getFilterSignature,
+  hasActiveFilters,
+  renderFilteredImageCanvas,
+} from "../../lib/campaign/filters.ts";
 import { computeImageCrop } from "../../lib/campaign/image-fit.ts";
 import type { CampaignDocument, CampaignLayer } from "../../lib/campaign/types.ts";
 
@@ -71,6 +76,27 @@ export function CampaignCanvas({
   const transformerRef = useRef<Konva.Transformer | null>(null);
   const nodeRefs = useRef<Record<string, Konva.Node | null>>({});
   const images = useLoadedImages(document.layers);
+
+  // Cache filtered offscreen canvases by (url + filterSignature) so base image
+  // and any foreground mask share the exact same treatment with zero flicker.
+  const filteredCache = useMemo(() => {
+    const map = new Map<string, HTMLCanvasElement>();
+    for (const layer of document.layers) {
+      if (
+        (layer.type === "source-image" || layer.type === "logo") &&
+        layer.src &&
+        hasActiveFilters(layer.filters)
+      ) {
+        const img = images[layer.src];
+        if (!img) continue;
+        const sig = `${layer.src}::${getFilterSignature(layer.filters)}`;
+        if (!map.has(sig)) {
+          map.set(sig, renderFilteredImageCanvas(img, layer.filters));
+        }
+      }
+    }
+    return map;
+  }, [document.layers, images]);
 
   const selectedLayer = document.layers.find((l) => l.id === selectedLayerId);
   const keepRatio =
@@ -320,6 +346,12 @@ export function CampaignCanvas({
                   />
                 );
               }
+              const filterSig = hasActiveFilters(layer.filters)
+                ? `${layer.src}::${getFilterSignature(layer.filters)}`
+                : "";
+              const displayImage: HTMLImageElement | HTMLCanvasElement =
+                (filterSig && filteredCache.get(filterSig)) || img;
+              const vignette = Math.max(0, Math.min(1, layer.filters?.vignette ?? 0));
               const crop = computeImageCrop({
                 frameWidth: layer.width,
                 frameHeight: layer.height,
@@ -369,7 +401,7 @@ export function CampaignCanvas({
                   }
                 >
                   <KonvaImage
-                    image={img}
+                    image={displayImage}
                     x={flipped ? crop.drawX + crop.drawWidth : crop.drawX}
                     y={crop.drawY}
                     width={crop.drawWidth}
@@ -382,6 +414,35 @@ export function CampaignCanvas({
                       height: crop.cropHeight,
                     }}
                   />
+                  {vignette > 0.01 ? (
+                    <Rect
+                      listening={false}
+                      x={0}
+                      y={0}
+                      width={layer.width}
+                      height={layer.height}
+                      fillRadialGradientStartPoint={{
+                        x: layer.width / 2,
+                        y: layer.height / 2,
+                      }}
+                      fillRadialGradientStartRadius={
+                        Math.min(layer.width, layer.height) * 0.25
+                      }
+                      fillRadialGradientEndPoint={{
+                        x: layer.width / 2,
+                        y: layer.height / 2,
+                      }}
+                      fillRadialGradientEndRadius={
+                        Math.max(layer.width, layer.height) * 0.72
+                      }
+                      fillRadialGradientColorStops={[
+                        0,
+                        "rgba(0,0,0,0)",
+                        1,
+                        `rgba(0,0,0,${(vignette * 0.78).toFixed(3)})`,
+                      ]}
+                    />
+                  ) : null}
                 </Group>
               );
             }

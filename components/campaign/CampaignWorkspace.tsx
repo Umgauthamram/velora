@@ -31,6 +31,7 @@ import { DEFAULT_CAMPAIGN_FORMATS } from "../../lib/campaign/types.ts";
 import { AppShell } from "../layout/AppShell.tsx";
 import { CampaignToolbar } from "./CampaignToolbar.tsx";
 import { ExportDialog } from "./ExportDialog.tsx";
+import { FiltersPanel } from "./FiltersPanel.tsx";
 import { FormatSelector } from "./FormatSelector.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
 import { PropertiesPanel } from "./PropertiesPanel.tsx";
@@ -499,6 +500,24 @@ export function CampaignWorkspace({
                         selectedImage.url,
                         history.present
                       ),
+                    });
+                  }}
+                />
+                <FiltersPanel
+                  filters={
+                    history.present.layers.find((l) => l.type === "source-image")
+                      ?.filters
+                  }
+                  sourceUrl={selectedImage.url}
+                  onChange={(nextFilters) => {
+                    const nextLayers = history.present.layers.map((layer) =>
+                      layer.type === "source-image" || layer.isForegroundMask
+                        ? { ...layer, filters: nextFilters }
+                        : layer
+                    );
+                    dispatch({
+                      type: "REPLACE_DOCUMENT",
+                      document: { ...history.present, layers: nextLayers },
                     });
                   }}
                 />

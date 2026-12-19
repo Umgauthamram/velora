@@ -7,26 +7,25 @@
 
 ## 1. Version 1 — What Shipped & Verified
 
-Velora is a Next.js 16 (App Router, strict TypeScript) creative workspace backed by **Neon PostgreSQL (Drizzle ORM)**, **Upstash Redis + Ratelimit**, **Upstash Blob**, **Auth.js v5** (Google OAuth + Gmail OTP), and the official **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**.
+Velora V1 is an **image-only** creative workspace built on Next.js 16 (App Router, strict TypeScript), **Neon PostgreSQL (Drizzle ORM)**, **Upstash Redis + Ratelimit**, **Upstash Blob**, **Auth.js v5** (Google OAuth + Gmail OTP), and the official **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)**.
 
-- **Agent SDK & Studio:** `/studio` orchestrates `agent.conversations.create` and `agent.responses.{create,retrieve,stream,answer,cancel}` with plain-object snapshot serialization (`output_text`, `final_artifacts`, `pending_inputs`), refresh recovery (`/studio?chat=<id>`), `sourceAssetId` edit lineage with signed HTTPS references, fixed `Animate` (`mediaType: "video"`), and 6 per-turn creative skills.
-- **Auth, Storage & Safety:** Passwordless Google OAuth and 6-digit Gmail OTP (`nodemailer`) with Redis session registry, Neon `sessionVersion` checks, permanent account deletion (`DELETE /api/settings`), `4 MB` magic-byte + dimension-validated uploads, owner-checked `/api/assets/[id]`, and durable Upstash Blob copying when saving assets to `/projects`.
-- **Cost & Admin Controls:** Atomic Neon ticket reservation + `generations_one_active_per_user_uidx`, integer `microUSD` daily spend cap (`UTC` reset), fail-closed rate limiting (`auth` & `generation`), `/admin` user/ledger/provider controls, and explicit Demo mode (`sim:...`) consuming zero real tickets or budget.
-- **Verified Provider Note:** Velora implements the official fal Agent SDK integration (`@fal-ai/client@1.11.0-alpha.4`). We tested the first-turn recovery and accounting with SDK fixtures and verified the Studio media workflow using the labeled demo path. Live fal Agent generation was not verified (`FAL_KEY` returned `This API key requires the AGENT preset permissions` and `AI_DAILY_BUDGET_USD=0.00`).
+- **Verified Live Agent SDK Image Generation (Local Studio):** One real text-to-image run was verified in local Studio using `fal-ai/flux/schnell` via `agent.responses.create` with `reviewBeforeGenerating: true`. The Agent requested pre-generation approval (estimated at `$0.003`), the owner approved once, and a genuine `image/png` rendered in Studio. The image-ticket balance went from `1` to `0` once; the final provider charge remained `pending` (`$0.25` was only the local reservation cap, not a confirmed charge). Refreshing the completed chat, downloading, saving to a private project, and reopening the project all passed; live mid-run refresh was not tested (mid-run refresh without duplicate submission was verified in zero-budget Demo mode on Vercel). The saved project cover thumbnail was verified on Vercel after the `toBrowserAssetUrl` cover URL fix. Live image editing remains unverified, and video belongs in V2. The hosted deployment can show saved results or run a clearly labeled simulation when enabled.
 
 ### Ordered V2 Backlog
-1. Regenerate `FAL_KEY` with the `AGENT` preset, fund `AI_DAILY_BUDGET_USD > 0`, and verify live image/edit/video + `FAL_BILLING_KEY` sync.
-2. Add Playwright E2E browser tests and `k6` concurrency benchmarks against staging.
-3. Add encrypted multi-account provider key rotation (`PROVIDER_ENCRYPTION_KEY`) in `/admin`.
+1. **Video Generation:** Enable `Animate` with a verified video allowance, model bound, and real video artifact tests.
+2. **Live Image Editing:** Verify live reference-based image editing end-to-end with funded Agent SDK credits.
+3. **Browser E2E & Load Suite:** Add Playwright E2E coverage and `k6` concurrency benchmarks, plus `/admin` multi-account rotation.
 
 ---
 
-## 2. User Problem & Product Decisions
+## 2. User Problem & V1 Trade-Off
 
-Creators want to generate and refine visual ideas without losing previous versions, accidentally double-spending limited credits on a refresh, or having saved assets break when temporary provider URLs expire. Velora solves this through conversational creation (`/studio?chat=<id>`), explicit `sourceAssetId` references for non-destructive editing and side-by-side comparison, durable Upstash Blob copying on project save, and limited reviewer allowances (`2` images, `1` video).
+Creators want to generate and refine visual ideas without losing in-flight work on browser refresh, accidentally double-spending limited tickets on retries, or losing saved assets when temporary provider URLs expire.
 
-## 3. Key Engineering Decisions & Trade-Offs
+**Key V1 Trade-Off (Image-Only + Explicit Demo Simulation):** Rather than blocking hosted reviewers or shipping unverified video spend, V1 restricts live generation to images, enforces transactional Neon ticket + global concurrency reservations (`pg_advisory_xact_lock`) alongside atomic Redis Lua spend settlement, and exposes a clearly labeled zero-budget **Demo mode** when `AI_DAILY_BUDGET_USD=0.00`.
 
-- **Official fal Agent SDK vs. Direct Queue:** Using `createFalClient().agent` enables multi-turn conversation state, `clarification`/`approval` `pending_inputs`, and artifact extraction (`final_artifacts`) while keeping provider response IDs persisted in PostgreSQL for SSE reconnection and duplicate submission deduplication (`clientSubmissionId`).
-- **PostgreSQL Authority + Redis Coordination:** Neon enforces durable ownership, `credit_ledger` auditability, and the single-active-job partial unique index, while Upstash Redis handles fast session revocation, rate limiting, and integer `microUSD` daily spend reservations — never holding DB transactions open across external Agent SDK calls.
-- **Explicit Demo Mode vs. Blocking Unfunded Workspaces:** When `AI_DAILY_BUDGET_USD` is `0.00`, Velora visibly labels runs as **Demo mode** and consumes zero real tickets or monetary budget, rather than silently failing or fabricating live provider output.
+---
+
+## 3. Concrete Lesson — First-Turn Job Recovery
+
+Recovering an interrupted first-turn Agent SDK job requires resolving and persisting the remote `conversation` ID **before** building the outgoing `AgentRequest`, saving that exact request with its server-scoped `idempotencyKey` (`velora:${gen.id}`) prior to calling `agent.responses.create()`, and reusing that exact request and key on replay. Saving the retry record before creating the remote conversation would replay a different body under the same idempotency key.

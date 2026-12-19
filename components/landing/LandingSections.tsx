@@ -616,10 +616,20 @@ export function CreativeGallery({ isSignedIn }: { isSignedIn: boolean }) {
               className={`${item.aspect} group relative rounded-2xl border border-[#003734] overflow-hidden text-left p-6 flex flex-col justify-between transition-transform duration-300 cursor-pointer`}
               style={{ backgroundColor: item.tone }}
             >
-              <span className="text-[10px] uppercase tracking-[0.14em] text-[#BBC7C6] group-hover:text-[#EDFFFE]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={item.image}
+                alt={item.title}
+                className="absolute inset-0 h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/10 to-black/75"
+              />
+              <span className="relative z-10 text-[10px] uppercase tracking-[0.14em] text-[#E5E7EB] group-hover:text-[#EDFFFE]">
                 {item.category}
               </span>
-              <div className="space-y-1">
+              <div className="relative z-10 space-y-1">
                 <p className="text-lg font-medium text-[#FFFFFF]">
                   {item.title}
                 </p>
@@ -652,6 +662,14 @@ export function CreativeGallery({ isSignedIn }: { isSignedIn: boolean }) {
               >
                 <X size={16} aria-hidden="true" />
               </button>
+            </div>
+            <div className="rounded-xl overflow-hidden border border-[#003734] bg-black/30 max-h-[45vh] flex items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={selected.image}
+                alt={selected.title}
+                className="w-full h-full max-h-[45vh] object-contain"
+              />
             </div>
             <h3 className="text-xl font-medium">{selected.title}</h3>
             <p className="text-sm text-[#BBC7C6] leading-relaxed">

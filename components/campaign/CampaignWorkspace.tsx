@@ -15,10 +15,18 @@ import {
   createDefaultCampaignDocument,
   createInitialHistoryState,
 } from "../../lib/campaign/history.ts";
+import {
+  buildTemplateDocument,
+  reflowDocumentToFormat,
+  type CampaignTemplateId,
+} from "../../lib/campaign/templates.ts";
+import { DEFAULT_CAMPAIGN_FORMATS } from "../../lib/campaign/types.ts";
 import { AppShell } from "../layout/AppShell.tsx";
 import { CampaignToolbar } from "./CampaignToolbar.tsx";
+import { FormatSelector } from "./FormatSelector.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
 import { PropertiesPanel } from "./PropertiesPanel.tsx";
+import { TemplatePicker } from "./TemplatePicker.tsx";
 
 const CampaignCanvas = dynamic(
   () => import("./CampaignCanvas.tsx").then((m) => m.CampaignCanvas),
@@ -58,6 +66,8 @@ export function CampaignWorkspace({
   );
   const [isDragging, setIsDragging] = useState(false);
   const [showProjectPicker, setShowProjectPicker] = useState(false);
+  const [activeTemplateId, setActiveTemplateId] =
+    useState<CampaignTemplateId>("minimal-luxury");
   const [zoom, setZoom] = useState(0.48);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stageRef = useRef<Konva.Stage | null>(null);
@@ -288,13 +298,24 @@ export function CampaignWorkspace({
                   Source: {selectedImage.label}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedImage(null)}
-                className="h-8 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
-              >
-                Change image
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <FormatSelector
+                  activeFormatId={history.present.formatId}
+                  onSelectFormat={(fmt) =>
+                    dispatch({
+                      type: "REPLACE_DOCUMENT",
+                      document: reflowDocumentToFormat(history.present, fmt),
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() => setSelectedImage(null)}
+                  className="h-8 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
+                >
+                  Change image
+                </button>
+              </div>
             </div>
 
             <CampaignToolbar
@@ -411,6 +432,25 @@ export function CampaignWorkspace({
               </div>
 
               <aside className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-5 overflow-y-auto">
+                <TemplatePicker
+                  activeTemplateId={activeTemplateId}
+                  onSelectTemplate={(templateId) => {
+                    setActiveTemplateId(templateId);
+                    const fmt =
+                      DEFAULT_CAMPAIGN_FORMATS.find(
+                        (f) => f.id === history.present.formatId
+                      ) ?? DEFAULT_CAMPAIGN_FORMATS[0];
+                    dispatch({
+                      type: "REPLACE_DOCUMENT",
+                      document: buildTemplateDocument(
+                        templateId,
+                        fmt,
+                        selectedImage.url,
+                        history.present
+                      ),
+                    });
+                  }}
+                />
                 <PropertiesPanel
                   layer={selectedLayer}
                   onChange={(layerId, patch) =>

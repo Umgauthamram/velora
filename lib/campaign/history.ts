@@ -241,7 +241,7 @@ export function createDefaultCampaignDocument(
   height = 1080
 ): CampaignDocument {
   return {
-    formatId: "instagram-post",
+    formatId: "square",
     width,
     height,
     layers: [

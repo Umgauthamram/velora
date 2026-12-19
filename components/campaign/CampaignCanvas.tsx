@@ -345,6 +345,21 @@ export function CampaignCanvas({
             );
           })}
 
+          {!isExporting && document.formatId === "story" ? (
+            <Group listening={false}>
+              <Rect
+                x={48}
+                y={220}
+                width={document.width - 96}
+                height={document.height - 460}
+                stroke="#14b8a6"
+                strokeWidth={2}
+                dash={[10, 8]}
+                opacity={0.55}
+              />
+            </Group>
+          ) : null}
+
           {!isExporting ? (
             <Transformer
               ref={transformerRef}

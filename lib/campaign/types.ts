@@ -10,11 +10,11 @@ export type CampaignLayerType =
   | "overlay";
 
 export type CampaignFormatId =
-  | "instagram-post"
-  | "instagram-story"
-  | "linkedin-banner"
-  | "poster-a4"
-  | "product-card";
+  | "square"
+  | "portrait"
+  | "story"
+  | "landscape"
+  | "linkedin";
 
 export interface CampaignFormat {
   id: CampaignFormatId;
@@ -64,38 +64,38 @@ export interface CampaignDocument {
 
 export const DEFAULT_CAMPAIGN_FORMATS: CampaignFormat[] = [
   {
-    id: "instagram-post",
-    label: "Instagram Post",
+    id: "square",
+    label: "Square",
     width: 1080,
     height: 1080,
     aspectLabel: "1:1",
   },
   {
-    id: "instagram-story",
-    label: "Instagram Story",
+    id: "portrait",
+    label: "Portrait",
+    width: 1080,
+    height: 1350,
+    aspectLabel: "4:5",
+  },
+  {
+    id: "story",
+    label: "Story",
     width: 1080,
     height: 1920,
     aspectLabel: "9:16",
   },
   {
-    id: "linkedin-banner",
-    label: "LinkedIn Banner",
+    id: "landscape",
+    label: "Landscape",
+    width: 1920,
+    height: 1080,
+    aspectLabel: "16:9",
+  },
+  {
+    id: "linkedin",
+    label: "LinkedIn",
     width: 1200,
-    height: 628,
+    height: 627,
     aspectLabel: "1.91:1",
-  },
-  {
-    id: "poster-a4",
-    label: "Poster",
-    width: 1240,
-    height: 1754,
-    aspectLabel: "A4",
-  },
-  {
-    id: "product-card",
-    label: "Product Card",
-    width: 1200,
-    height: 900,
-    aspectLabel: "4:3",
   },
 ];

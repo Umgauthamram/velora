@@ -276,24 +276,46 @@ export function StudioShowcase() {
                 </div>
 
                 <div
-                  className={`aspect-[16/9] rounded-xl border flex flex-col items-center justify-center p-6 text-center transition-colors duration-300 ${
+                  className={`relative aspect-[16/9] rounded-xl border overflow-hidden flex flex-col justify-end p-5 text-left transition-colors duration-300 ${
                     stage.isEdited
-                      ? "border-[#F0EEE9]/40 bg-gradient-to-br from-[#012624] via-[#003734] to-[#2B2418]"
-                      : "border-[#003734] bg-gradient-to-br from-[#011D1C] to-[#003734]"
+                      ? "border-[#F0EEE9]/40"
+                      : "border-[#003734]"
                   }`}
                 >
-                  <div className="w-16 h-24 rounded-lg border border-[#00B0AB]/50 bg-[#011D1C] flex items-center justify-center mb-3">
-                    <span className="text-[10px] tracking-[0.2em] uppercase text-[#EDFFFE]">
-                      Noir
-                    </span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={
+                      stageIndex === 4
+                        ? "/images/showcase/story-editorial.jpg"
+                        : stage.isEdited
+                          ? "/images/showcase/square-editorial.jpg"
+                          : "/images/showcase/linkedin.jpg"
+                    }
+                    alt={stage.resultTitle}
+                    className={`absolute inset-0 h-full w-full object-cover object-center transition-all duration-500 ${
+                      stageIndex < 2
+                        ? "opacity-35 blur-[2px] scale-[1.03]"
+                        : stage.isEdited
+                          ? "opacity-95 saturate-110 brightness-105 sepia-[0.18]"
+                          : "opacity-95"
+                    }`}
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#011D1C]/90 via-[#011D1C]/20 to-transparent"
+                  />
+                  <div className="relative z-10 flex items-center justify-between gap-3">
+                    <p className="text-sm font-medium text-[#EDFFFE]">
+                      {stageIndex < 2
+                        ? "Generating preview..."
+                        : stage.isEdited
+                          ? "Warm golden-hour rim light on pale stone"
+                          : "Matte black perfume bottle in soft morning light"}
+                    </p>
+                    {stageIndex < 2 ? (
+                      <span className="h-2 w-2 rounded-full bg-[#00B0AB] animate-pulse shrink-0" />
+                    ) : null}
                   </div>
-                  <p className="text-sm font-medium text-[#EDFFFE]">
-                    {stageIndex < 2
-                      ? "Generating preview..."
-                      : stage.isEdited
-                        ? "Warm golden-hour rim light on pale stone"
-                        : "Matte black perfume bottle in soft morning light"}
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap gap-2 text-xs text-[#BBC7C6]">
@@ -368,25 +390,43 @@ export function CapabilitiesSection({ isSignedIn }: { isSignedIn: boolean }) {
             </div>
 
             <div className="relative aspect-[4/3] rounded-xl overflow-hidden border border-[#003734] bg-[#011D1C]">
-              <div className="absolute inset-0 bg-gradient-to-br from-[#012624] via-[#003734] to-[#2F2417] flex flex-col items-center justify-center p-6 text-center">
-                <div className="w-16 h-24 rounded-lg border border-[#F0EEE9]/50 bg-[#15191A] mb-2" />
-                <span className="text-xs text-[#F0EEE9]">
-                  Refined · Warm golden rim light
+              <div className="absolute inset-0">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/showcase/square-editorial.jpg"
+                  alt="Refined warm golden rim light"
+                  className="h-full w-full object-cover object-center brightness-105 contrast-105 saturate-125 sepia-[0.28]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent"
+                />
+                <span className="absolute bottom-3 right-3 rounded-full bg-black/55 backdrop-blur-sm border border-[#F0EEE9]/30 px-2.5 py-1 text-[11px] text-[#F0EEE9]">
+                  Refined · Warm golden light
                 </span>
               </div>
 
               <div
-                className="absolute inset-0 bg-[#011D1C] flex flex-col items-center justify-center p-6 text-center"
+                className="absolute inset-0"
                 style={{ clipPath: `inset(0 ${100 - sliderPos}% 0 0)` }}
               >
-                <div className="w-16 h-24 rounded-lg border border-[#00B0AB]/50 bg-[#0E1112] mb-2" />
-                <span className="text-xs text-[#BBC7C6]">
-                  Original · Cool morning stone
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/showcase/square-editorial.jpg"
+                  alt="Original cool morning stone"
+                  className="h-full w-full object-cover object-center"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent"
+                />
+                <span className="absolute bottom-3 left-3 rounded-full bg-black/55 backdrop-blur-sm border border-[#00B0AB]/40 px-2.5 py-1 text-[11px] text-[#EDFFFE]">
+                  Original · Cool stone
                 </span>
               </div>
 
               <div
-                className="absolute top-0 bottom-0 w-0.5 bg-[#CBFFFC]"
+                className="absolute top-0 bottom-0 w-0.5 bg-[#CBFFFC] shadow-[0_0_8px_rgba(203,255,252,0.7)]"
                 style={{ left: `${sliderPos}%` }}
               />
             </div>
@@ -471,20 +511,40 @@ export function CreativeJourney() {
               </span>
             </div>
 
-            <div className="aspect-[4/3] rounded-xl border border-[#003734] bg-[#011D1C] p-6 flex flex-col justify-between">
-              <p className="text-base font-medium text-[#EDFFFE]">
+            <div className="relative aspect-[4/3] rounded-xl border border-[#003734] bg-[#011D1C] overflow-hidden flex flex-col justify-between p-5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  [
+                    "/images/showcase/linkedin.jpg",
+                    "/images/showcase/square-editorial.jpg",
+                    "/images/showcase/portrait-bold.jpg",
+                    "/images/showcase/story-editorial.jpg",
+                    "/images/showcase/square-editorial.jpg",
+                  ][activeStep] ?? "/images/showcase/linkedin.jpg"
+                }
+                alt={current.previewTitle}
+                className="absolute inset-0 h-full w-full object-cover object-center opacity-55 transition-all duration-500"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#011D1C]/95 via-[#011D1C]/55 to-[#011D1C]/70"
+              />
+              <p className="relative z-10 text-base font-medium text-[#EDFFFE]">
                 {current.previewTitle}
               </p>
-              <p className="text-sm text-[#BBC7C6] leading-relaxed">
-                {current.previewText}
-              </p>
-              <div className="h-1.5 rounded-full bg-[#003734] overflow-hidden">
-                <div
-                  className="h-full bg-[#00B0AB] transition-all duration-300"
-                  style={{
-                    width: `${((activeStep + 1) / JOURNEY_STEPS.length) * 100}%`,
-                  }}
-                />
+              <div className="relative z-10 space-y-3">
+                <p className="text-sm text-[#E5E7EB] leading-relaxed">
+                  {current.previewText}
+                </p>
+                <div className="h-1.5 rounded-full bg-[#003734]/90 overflow-hidden">
+                  <div
+                    className="h-full bg-[#00B0AB] transition-all duration-300"
+                    style={{
+                      width: `${((activeStep + 1) / JOURNEY_STEPS.length) * 100}%`,
+                    }}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -549,24 +609,40 @@ export function SkillsShowcase({ isSignedIn }: { isSignedIn: boolean }) {
 
           <div className="lg:col-span-6 rounded-2xl border border-[#003734] bg-[#003734]/45 p-6 sm:p-8 space-y-6">
             <div className="aspect-[16/10] rounded-xl border border-[#003734] bg-[#011D1C] p-6 flex flex-col justify-between relative overflow-hidden">
-              <svg
-                viewBox="0 0 320 140"
-                className="w-full h-24 opacity-70"
-                fill="none"
+              <div
                 aria-hidden="true"
-              >
-                <line x1="36" y1="70" x2="150" y2="34" stroke="#00B0AB" strokeWidth="1" />
-                <line x1="36" y1="70" x2="150" y2="106" stroke="#115E6E" strokeWidth="1" />
-                <line x1="150" y1="34" x2="284" y2="70" stroke="#CBFFFC" strokeWidth="1" />
-                <line x1="150" y1="106" x2="284" y2="70" stroke="#00B0AB" strokeWidth="1" />
-                <circle cx="36" cy="70" r="6" stroke="#00B0AB" strokeWidth="1.5" />
-                <circle cx="150" cy="34" r="5" stroke={selected.accent} strokeWidth="1.5" />
-                <circle cx="150" cy="106" r="5" stroke="#BBC7C6" strokeWidth="1.5" />
-                <circle cx="284" cy="70" r="8" stroke="#EDFFFE" strokeWidth="1.5" />
-              </svg>
+                className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full blur-3xl opacity-25"
+                style={{ backgroundColor: selected.accent }}
+              />
+              <div className="relative z-10 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#003734] bg-[#012624] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#00B0AB]">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: selected.accent }}
+                  />
+                  Prompt Blueprint
+                </span>
+                <span className="font-mono text-[10px] text-[#707777]">
+                  0{selectedIndex + 1} / 0{LANDING_SKILLS.length}
+                </span>
+              </div>
 
-              <div className="space-y-2">
-                <p className="text-xs uppercase tracking-[0.1em] text-[#00B0AB]">
+              <div className="relative z-10 grid grid-cols-3 gap-2 my-2">
+                {["Subject", "Lighting", "Composition"].map((step, i) => (
+                  <div
+                    key={step}
+                    className="rounded-lg border border-[#003734] bg-[#012624]/85 px-3 py-2 space-y-1"
+                  >
+                    <p className="font-mono text-[10px] text-[#00B0AB]">
+                      0{i + 1}
+                    </p>
+                    <p className="text-xs font-medium text-[#EDFFFE]">{step}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="relative z-10 rounded-lg border border-[#003734] bg-[#012624]/90 p-3.5 space-y-1.5">
+                <p className="text-[10px] uppercase tracking-[0.12em] text-[#00B0AB]">
                   {selected.name}
                 </p>
                 <p className="text-sm text-[#EDFFFE] leading-relaxed">
@@ -726,16 +802,33 @@ export function ProjectsShowcase({ isSignedIn }: { isSignedIn: boolean }) {
 
           <div className="grid md:grid-cols-3 gap-4">
             {[
-              { name: "Perfume Campaign", items: "2 saved versions" },
-              { name: "Morning Stone Study", items: "3 saved versions" },
-              { name: "Motion Concepts", items: "1 saved study" },
+              {
+                name: "Perfume Campaign",
+                items: "2 saved versions",
+                image: "/images/showcase/square-editorial.jpg",
+              },
+              {
+                name: "Morning Stone Study",
+                items: "3 saved versions",
+                image: "/images/showcase/linkedin.jpg",
+              },
+              {
+                name: "Launch Posters",
+                items: "1 saved study",
+                image: "/images/showcase/portrait-bold.jpg",
+              },
             ].map((proj) => (
               <div
                 key={proj.name}
                 className="rounded-xl border border-[#003734] bg-[#012624] p-5 space-y-3"
               >
-                <div className="aspect-[16/9] rounded-lg border border-[#003734] bg-[#003734]/40 flex items-center justify-center">
-                  <VeloraLogo size={28} />
+                <div className="aspect-[16/9] rounded-lg border border-[#003734] bg-[#003734]/40 overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={proj.image}
+                    alt={proj.name}
+                    className="h-full w-full object-cover object-center"
+                  />
                 </div>
                 <p className="text-sm font-medium text-[#FFFFFF]">
                   {proj.name}

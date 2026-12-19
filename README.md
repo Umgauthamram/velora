@@ -8,7 +8,7 @@
 
 ## 1. Version 1 — What Actually Shipped
 
-V1 is **image-only** and implements the official **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)** via `createFalClient({ credentials }).agent` in [client.ts](file:///g:/projects/Velora/lib/fal/client.ts) and [agent.ts](file:///g:/projects/Velora/lib/fal/agent.ts).
+V1 is **image-only** and implements the official **fal Agent SDK (`@fal-ai/client@1.11.0-alpha.4`)** via `createFalClient({ credentials }).agent` in [client.ts](lib/fal/client.ts) and [agent.ts](lib/fal/agent.ts).
 
 - **Verified Live Agent SDK Image Generation (Local Studio):**
   - One genuine text-to-image generation was verified in local Studio (`http://localhost:3000/studio`) using `fal-ai/flux/schnell` via `agent.responses.create` with `reviewBeforeGenerating: true` and `"text-to-image"` `generation_settings_overrides`.
@@ -79,6 +79,18 @@ V1 is **image-only** and implements the official **fal Agent SDK (`@fal-ai/clien
 ```bash
 pnpm lint       # ESLint checks
 pnpm typecheck  # Strict TypeScript check
-pnpm test       # Vitest unit tests (39 tests across 6 files)
+pnpm test       # Vitest unit tests (51 tests across 7 files)
 pnpm build      # Next.js production build
 ```
+
+## Campaign Studio (`/campaign`)
+
+Campaign Studio is a **browser-local, zero-ticket, zero-AI-spend** design editor built on Konva / React Konva. Enter from **Studio** (`Create campaign` on completed raster images), **Projects**, or the sidebar **Campaign** link, or upload a local PNG/JPEG/WebP (max 4 MB).
+
+1. **Templates & Formats:** Choose from 6 editable templates (`Luxury Editorial`, `Bold Typography`, `Modern Magazine`, `Minimal Product`, `Cinematic Campaign`, `Website Hero`) and 5 formats (`Square 1080×1080`, `Portrait 1080×1350`, `Story 1080×1920`, `Landscape 1920×1080`, `LinkedIn 1200×627`) with non-exported Story safe-area guides.
+2. **Photo Grade & Palette:** Apply 7 non-destructive filter presets (`Original`, `Studio Clean`, `Warm Ivory`, `Cinematic`, `Midnight`, `Monochrome`, `Vintage Film`), brightness/contrast/saturation/warmth/vignette/fade adjustments, and local dominant colour palette swatches.
+3. **Depth Text (Manual Mask):** Paint a manual foreground subject mask in the **Photo** tab so behind-subject typography appears occluded with zero bright halos or seams. Processed locally in the browser (no external AI segmentation).
+4. **Copy Suggestions (Rule-Based):** Generate 3 category-aware copy variants (`Brand`, `Product`, `Category`, `Audience`, `Goal`, `Tone`, `Platform`) without losing edits when switching sidebar tabs.
+5. **Exact-Dimension Export:** Export PNG, JPEG, or WebP at exact integer document dimensions (`pixelRatio: 1`, independent of viewport zoom). Export stays disabled until images finish loading.
+
+Same-origin private asset access is served through `/api/campaign/assets/[id]` (owner-checked, no raw storage keys exposed) so Canvas export never taints.

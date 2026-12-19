@@ -80,6 +80,7 @@ export function CampaignWorkspace({
   const [showProjectPicker, setShowProjectPicker] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [imagesReady, setImagesReady] = useState(false);
   const [isMaskPainting, setIsMaskPainting] = useState(false);
   const [maskBrushMode, setMaskBrushMode] = useState<"keep" | "erase">("keep");
   const [maskBrushSize, setMaskBrushSize] = useState(0.025);
@@ -149,6 +150,7 @@ export function CampaignWorkspace({
     label: string;
     assetId?: string;
   }) {
+    setImagesReady(false);
     setSelectedImage(image);
     dispatch({
       type: "INIT_DOCUMENT",
@@ -385,11 +387,23 @@ export function CampaignWorkspace({
                 />
                 <button
                   type="button"
-                  onClick={() => setShowExportDialog(true)}
-                  className="h-8 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 cursor-pointer"
+                  disabled={!imagesReady}
+                  title={
+                    imagesReady
+                      ? "Export campaign artwork"
+                      : "Waiting for image to finish loading"
+                  }
+                  onClick={() => {
+                    if (!imagesReady) {
+                      toast.error("Please wait for the image to finish loading.");
+                      return;
+                    }
+                    setShowExportDialog(true);
+                  }}
+                  className="h-8 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
                   <Download size={14} />
-                  <span>Export</span>
+                  <span>{imagesReady ? "Export" : "Loading…"}</span>
                 </button>
                 <button
                   type="button"
@@ -530,6 +544,7 @@ export function CampaignWorkspace({
                   onAddMaskStroke={(stroke) =>
                     dispatch({ type: "ADD_MASK_STROKE", stroke })
                   }
+                  onImagesReadyChange={setImagesReady}
                 />
               </div>
 
@@ -850,6 +865,10 @@ export function CampaignWorkspace({
           height={history.present.height}
           onClose={() => setShowExportDialog(false)}
           onExport={(format: CampaignExportFormat) => {
+            if (!imagesReady) {
+              toast.error("Please wait for the image to finish loading.");
+              return;
+            }
             const stage = stageRef.current;
             if (!stage) {
               toast.error("Canvas is not ready yet.");

@@ -20,6 +20,7 @@ import {
 } from "../../lib/campaign/filters.ts";
 import { computeImageCrop } from "../../lib/campaign/image-fit.ts";
 import { renderMaskedTextCanvas } from "../../lib/campaign/mask.ts";
+import { fitTextToBox } from "../../lib/campaign/text-fit.ts";
 import type {
   CampaignDocument,
   CampaignLayer,
@@ -39,6 +40,7 @@ interface CampaignCanvasProps {
   onSelectLayer: (layerId: string | null) => void;
   onCommitLayerChange: (layerId: string, patch: Partial<CampaignLayer>) => void;
   onAddMaskStroke?: (stroke: CampaignMaskStroke) => void;
+  onImagesReadyChange?: (ready: boolean) => void;
 }
 
 function useLoadedImages(layers: CampaignLayer[]) {
@@ -87,6 +89,7 @@ export function CampaignCanvas({
   onSelectLayer,
   onCommitLayerChange,
   onAddMaskStroke,
+  onImagesReadyChange,
 }: CampaignCanvasProps) {
   const internalStageRef = useRef<Konva.Stage | null>(null);
   const transformerRef = useRef<Konva.Transformer | null>(null);
@@ -119,6 +122,54 @@ export function CampaignCanvas({
 
   const sourceLayer = document.layers.find((l) => l.type === "source-image");
   const selectedLayer = document.layers.find((l) => l.id === selectedLayerId);
+
+  const allVisibleImagesReady = useMemo(() => {
+    const requiredUrls = document.layers
+      .filter(
+        (l) =>
+          l.visible &&
+          (l.type === "source-image" || l.type === "logo") &&
+          Boolean(l.src)
+      )
+      .map((l) => l.src!);
+    if (requiredUrls.length === 0) return true;
+    return requiredUrls.every((url) => Boolean(images[url]));
+  }, [document.layers, images]);
+
+  useEffect(() => {
+    onImagesReadyChange?.(allVisibleImagesReady);
+  }, [allVisibleImagesReady, onImagesReadyChange]);
+
+  // Measure headline layer using fitTextToBox so supporting copy never collides
+  // when a headline wraps onto multiple lines (e.g. "Introducing Luxury perfume.").
+  const headlineFit = useMemo(() => {
+    const hl = document.layers.find(
+      (l) => l.visible && l.type === "headline"
+    );
+    if (!hl) return null;
+    const raw = hl.text ?? "";
+    const text =
+      hl.textTransform === "uppercase"
+        ? raw.toUpperCase()
+        : hl.textTransform === "lowercase"
+          ? raw.toLowerCase()
+          : raw;
+    const result = fitTextToBox({
+      text,
+      fontSize: hl.fontSize ?? 48,
+      maxWidth: hl.width,
+      maxHeight: Math.max(hl.height, (hl.fontSize ?? 48) * 3.6),
+      lineHeight: hl.lineHeight ?? 1.18,
+      letterSpacing: hl.letterSpacing ?? 0,
+      minFontSize: 18,
+    });
+    return {
+      layerId: hl.id,
+      topY: hl.y,
+      bottomY: hl.y + result.estimatedHeight,
+      fontSize: result.fontSize,
+    };
+  }, [document.layers]);
   const keepRatio =
     selectedLayer?.type === "source-image" || selectedLayer?.type === "logo";
 
@@ -586,12 +637,38 @@ export function CampaignCanvas({
                   ? rawText.toLowerCase()
                   : rawText;
 
+            const isHeadline =
+              layer.type === "headline" && headlineFit?.layerId === layer.id;
+            const effectiveFontSize = isHeadline
+              ? headlineFit.fontSize
+              : layer.fontSize ?? 32;
+
+            // Keep supporting copy readable below a wrapped headline unless user
+            // explicitly dragged it elsewhere.
+            const minSupportGap = 18;
+            const effectiveY =
+              layer.type === "supporting-text" &&
+              !layer.userPositioned &&
+              headlineFit &&
+              layer.y >= headlineFit.topY &&
+              layer.y < headlineFit.bottomY + minSupportGap
+                ? Math.min(
+                    document.height - 40,
+                    headlineFit.bottomY + minSupportGap
+                  )
+                : layer.y;
+
+            const adjustedLayer =
+              effectiveY !== layer.y || effectiveFontSize !== layer.fontSize
+                ? { ...layer, y: effectiveY, fontSize: effectiveFontSize }
+                : layer;
+
             if (layer.behindSubject && maskStrokes.length > 0 && sourceLayer) {
               const maskedCanvas = renderMaskedTextCanvas({
                 docWidth: document.width,
                 docHeight: document.height,
                 sourceLayer,
-                textLayer: layer,
+                textLayer: adjustedLayer,
                 strokes: maskStrokes,
               });
               return (
@@ -623,11 +700,12 @@ export function CampaignCanvas({
                   nodeRefs.current[layer.id] = node;
                 }}
                 {...commonProps}
+                y={effectiveY}
                 width={layer.width}
                 text={displayText}
                 wrap="word"
                 fontFamily={layer.fontFamily ?? "Inter, sans-serif"}
-                fontSize={layer.fontSize ?? 32}
+                fontSize={effectiveFontSize}
                 fontStyle={
                   layer.fontStyle === "italic"
                     ? `${layer.fontWeight ?? "400"} italic`

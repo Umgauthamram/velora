@@ -1,7 +1,7 @@
 "use client";
 
 import type Konva from "konva";
-import { Download, FolderOpen, ImagePlus, LayoutTemplate, X } from "lucide-react";
+import { BookmarkPlus, Download, FolderOpen, ImagePlus, LayoutTemplate, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -80,6 +80,7 @@ export function CampaignWorkspace({
   const [showProjectPicker, setShowProjectPicker] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [imagesReady, setImagesReady] = useState(false);
   const [isMaskPainting, setIsMaskPainting] = useState(false);
   const [maskBrushMode, setMaskBrushMode] = useState<"keep" | "erase">("keep");
@@ -385,6 +386,73 @@ export function CampaignWorkspace({
                     })
                   }
                 />
+                <button
+                  type="button"
+                  disabled={!imagesReady || isSaving}
+                  title="Save edited picture to Collections → Edited Pictures"
+                  onClick={() => {
+                    const stage = stageRef.current;
+                    if (!stage || !imagesReady) {
+                      toast.error("Please wait for the image to finish loading.");
+                      return;
+                    }
+                    setIsSaving(true);
+                    setIsExporting(true);
+                    void (async () => {
+                      try {
+                        await new Promise<void>((r) =>
+                          requestAnimationFrame(() => r())
+                        );
+                        const { blob, width, height } = await exportStageToBlob({
+                          stage,
+                          docWidth: history.present.width,
+                          docHeight: history.present.height,
+                          format: "png",
+                        });
+                        const form = new FormData();
+                        form.append(
+                          "file",
+                          new File(
+                            [blob],
+                            `velora-edited-${history.present.formatId}.png`,
+                            { type: "image/png" }
+                          )
+                        );
+                        form.append("width", String(width));
+                        form.append("height", String(height));
+                        if (selectedImage.assetId) {
+                          form.append("sourceAssetId", selectedImage.assetId);
+                        }
+                        const res = await fetch("/api/campaign/save", {
+                          method: "POST",
+                          body: form,
+                        });
+                        const data = (await res.json()) as {
+                          projectName?: string;
+                          message?: string;
+                        };
+                        if (!res.ok) {
+                          toast.error(
+                            data.message ?? "Could not save edited image."
+                          );
+                          return;
+                        }
+                        toast.success(
+                          `Saved to ${data.projectName ?? "Edited Pictures"} in Collections.`
+                        );
+                      } catch {
+                        toast.error("Could not save edited image.");
+                      } finally {
+                        setIsExporting(false);
+                        setIsSaving(false);
+                      }
+                    })();
+                  }}
+                  className="h-8 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <BookmarkPlus size={14} />
+                  <span>{isSaving ? "Saving…" : "Save"}</span>
+                </button>
                 <button
                   type="button"
                   disabled={!imagesReady}
@@ -714,6 +782,46 @@ export function CampaignWorkspace({
                     <SuggestionsPanel
                       brief={brief}
                       variantIdx={variantIdx}
+                      textColor={
+                        history.present.layers.find((l) => l.type === "headline")
+                          ?.fill ?? "#ffffff"
+                      }
+                      ctaColor={
+                        history.present.layers.find((l) => l.type === "cta")
+                          ?.backgroundColor &&
+                        history.present.layers.find((l) => l.type === "cta")
+                          ?.backgroundColor !== "transparent"
+                          ? history.present.layers.find((l) => l.type === "cta")
+                              ?.backgroundColor
+                          : "#14b8a6"
+                      }
+                      onChangeTextColor={(hex) => {
+                        const nextLayers = history.present.layers.map((layer) => {
+                          if (layer.locked) return layer;
+                          if (
+                            layer.type === "brand-text" ||
+                            layer.type === "headline" ||
+                            layer.type === "supporting-text"
+                          ) {
+                            return { ...layer, fill: hex };
+                          }
+                          return layer;
+                        });
+                        dispatch({
+                          type: "REPLACE_DOCUMENT",
+                          document: { ...history.present, layers: nextLayers },
+                        });
+                      }}
+                      onChangeCtaColor={(hex) => {
+                        const nextLayers = history.present.layers.map((layer) => {
+                          if (layer.locked || layer.type !== "cta") return layer;
+                          return { ...layer, backgroundColor: hex };
+                        });
+                        dispatch({
+                          type: "REPLACE_DOCUMENT",
+                          document: { ...history.present, layers: nextLayers },
+                        });
+                      }}
                       onChangeBrief={setBrief}
                       onChangeVariantIdx={setVariantIdx}
                       onApplyToCanvas={({

@@ -16,7 +16,7 @@ export interface ProjectSummary {
   updatedAt: string;
 }
 
-interface ProjectDetailItem {
+export interface ProjectDetailItem {
   id: string;
   mediaType: "image" | "video";
   mimeType: string;
@@ -26,9 +26,13 @@ interface ProjectDetailItem {
 
 export function ProjectsGallery({
   initialProjects,
+  generatedItems = [],
+  editedItems = [],
   userRole = "user",
 }: {
   initialProjects: ProjectSummary[];
+  generatedItems?: ProjectDetailItem[];
+  editedItems?: ProjectDetailItem[];
   userRole?: "user" | "admin" | "super_admin";
 }) {
   const [projects, setProjects] = useState<ProjectSummary[]>(initialProjects);
@@ -37,6 +41,9 @@ export function ProjectsGallery({
   const [selectedProject, setSelectedProject] = useState<ProjectSummary | null>(
     null
   );
+  const [activeBuiltIn, setActiveBuiltIn] = useState<
+    "generated" | "edited" | null
+  >(null);
   const [projectItems, setProjectItems] = useState<ProjectDetailItem[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
 
@@ -179,7 +186,77 @@ export function ProjectsGallery({
           </button>
         </form>
 
-        {selectedProject ? (
+        {activeBuiltIn ? (
+          <section className="space-y-4">
+            <div>
+              <button
+                type="button"
+                onClick={() => setActiveBuiltIn(null)}
+                className="text-xs text-[var(--accent-brand)] hover:underline cursor-pointer"
+              >
+                All collections
+              </button>
+              <h1 className="text-xl font-medium mt-1">
+                {activeBuiltIn === "generated"
+                  ? "Generated Images"
+                  : "Edited Pictures"}
+              </h1>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {activeBuiltIn === "generated"
+                  ? "Images generated with the fal Agent SDK."
+                  : "Edited designs saved from Campaign Studio."}
+              </p>
+            </div>
+            {(activeBuiltIn === "generated" ? generatedItems : editedItems)
+              .length === 0 ? (
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-8 text-center text-sm text-[var(--text-secondary)]">
+                {activeBuiltIn === "generated"
+                  ? "No generated images yet."
+                  : "No edited pictures saved yet. Click Save in Campaign Studio to add one here."}
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {(activeBuiltIn === "generated"
+                  ? generatedItems
+                  : editedItems
+                ).map((item) => (
+                  <article
+                    key={item.id}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden flex flex-col"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.previewUrl}
+                      alt={
+                        activeBuiltIn === "generated"
+                          ? "Generated image"
+                          : "Edited campaign picture"
+                      }
+                      className="w-full aspect-[4/3] object-cover bg-[var(--bg-sidebar)]"
+                    />
+                    <div className="p-3 flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)]">
+                      <a
+                        href={item.previewUrl}
+                        download={`velora-${item.id.slice(0, 8)}.png`}
+                        className="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5"
+                      >
+                        <Download size={14} aria-hidden="true" />
+                        <span>Download</span>
+                      </a>
+                      <Link
+                        href={`/campaign?assetId=${encodeURIComponent(item.id)}`}
+                        className="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium inline-flex items-center gap-1.5 hover:border-[var(--accent-brand)]"
+                      >
+                        <LayoutTemplate size={14} aria-hidden="true" />
+                        <span>Create campaign</span>
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : selectedProject ? (
           <section className="space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div>
@@ -261,31 +338,21 @@ export function ProjectsGallery({
               </div>
             )}
           </section>
-        ) : projects.length === 0 ? (
-          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-10 text-center space-y-2">
-            <p className="text-base font-medium">No private projects yet</p>
-            <p className="text-sm text-[var(--text-secondary)]">
-              Create a project above or save any generated image from Studio.
-            </p>
-          </div>
         ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {projects.map((project) => (
-              <article
-                key={project.id}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden flex flex-col"
-              >
+          <div className="space-y-6">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden flex flex-col">
                 <button
                   type="button"
-                  onClick={() => void handleOpenProject(project)}
+                  onClick={() => setActiveBuiltIn("generated")}
                   className="text-left flex-1 cursor-pointer"
                 >
                   <div className="aspect-[16/9] bg-[var(--bg-sidebar)] border-b border-[var(--border-subtle)] flex items-center justify-center overflow-hidden">
-                    {project.coverUrl ? (
+                    {generatedItems[0]?.previewUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
-                        src={project.coverUrl}
-                        alt={project.name}
+                        src={generatedItems[0].previewUrl}
+                        alt="Generated Images"
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -294,27 +361,92 @@ export function ProjectsGallery({
                   </div>
                   <div className="p-4 space-y-1">
                     <h2 className="text-sm font-medium truncate">
-                      {project.name}
+                      Generated Images
                     </h2>
                     <p className="text-xs text-[var(--text-secondary)]">
-                      {project.itemCount}{" "}
-                      {project.itemCount === 1 ? "item" : "items"}
+                      {generatedItems.length}{" "}
+                      {generatedItems.length === 1 ? "image" : "images"} · fal Agent
                     </p>
                   </div>
                 </button>
-                <div className="px-4 pb-3 flex justify-end">
+              </article>
+
+              <article className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden flex flex-col">
+                <button
+                  type="button"
+                  onClick={() => setActiveBuiltIn("edited")}
+                  className="text-left flex-1 cursor-pointer"
+                >
+                  <div className="aspect-[16/9] bg-[var(--bg-sidebar)] border-b border-[var(--border-subtle)] flex items-center justify-center overflow-hidden">
+                    {editedItems[0]?.previewUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={editedItems[0].previewUrl}
+                        alt="Edited Pictures"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <LayoutTemplate size={28} className="text-[var(--text-secondary)] opacity-60" />
+                    )}
+                  </div>
+                  <div className="p-4 space-y-1">
+                    <h2 className="text-sm font-medium truncate">
+                      Edited Pictures
+                    </h2>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      {editedItems.length}{" "}
+                      {editedItems.length === 1 ? "picture" : "pictures"} · Campaign Studio
+                    </p>
+                  </div>
+                </button>
+              </article>
+
+              {projects.map((project) => (
+                <article
+                  key={project.id}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] overflow-hidden flex flex-col"
+                >
                   <button
                     type="button"
-                    aria-label={`Delete ${project.name}`}
-                    onClick={() => void handleDeleteProject(project.id)}
-                    className="text-xs text-[var(--text-secondary)] hover:text-red-500 inline-flex items-center gap-1 cursor-pointer"
+                    onClick={() => void handleOpenProject(project)}
+                    className="text-left flex-1 cursor-pointer"
                   >
-                    <Trash2 size={13} aria-hidden="true" />
-                    <span>Delete</span>
+                    <div className="aspect-[16/9] bg-[var(--bg-sidebar)] border-b border-[var(--border-subtle)] flex items-center justify-center overflow-hidden">
+                      {project.coverUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={project.coverUrl}
+                          alt={project.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <VeloraLogo size={32} />
+                      )}
+                    </div>
+                    <div className="p-4 space-y-1">
+                      <h2 className="text-sm font-medium truncate">
+                        {project.name}
+                      </h2>
+                      <p className="text-xs text-[var(--text-secondary)]">
+                        {project.itemCount}{" "}
+                        {project.itemCount === 1 ? "item" : "items"}
+                      </p>
+                    </div>
                   </button>
-                </div>
-              </article>
-            ))}
+                  <div className="px-4 pb-3 flex justify-end">
+                    <button
+                      type="button"
+                      aria-label={`Delete ${project.name}`}
+                      onClick={() => void handleDeleteProject(project.id)}
+                      className="text-xs text-[var(--text-secondary)] hover:text-red-500 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
         )}
       </div>

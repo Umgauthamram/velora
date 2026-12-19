@@ -14,6 +14,10 @@ import {
 interface SuggestionsPanelProps {
   brief: CampaignBriefInput;
   variantIdx: number;
+  textColor?: string;
+  ctaColor?: string;
+  onChangeTextColor?: (hex: string) => void;
+  onChangeCtaColor?: (hex: string) => void;
   onChangeBrief: (next: CampaignBriefInput) => void;
   onChangeVariantIdx: (idx: number) => void;
   onApplyToCanvas: (values: {
@@ -27,6 +31,10 @@ interface SuggestionsPanelProps {
 export function SuggestionsPanel({
   brief,
   variantIdx,
+  textColor = "#ffffff",
+  ctaColor = "#14b8a6",
+  onChangeTextColor,
+  onChangeCtaColor,
   onChangeBrief,
   onChangeVariantIdx,
   onApplyToCanvas,
@@ -189,6 +197,33 @@ export function SuggestionsPanel({
           CTA: {activeVariant.cta}
         </div>
       </div>
+
+      {onChangeTextColor || onChangeCtaColor ? (
+        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-[var(--border-subtle)]">
+          {onChangeTextColor ? (
+            <label className="block space-y-1">
+              <span className="text-[var(--text-secondary)]">Text colour</span>
+              <input
+                type="color"
+                value={textColor}
+                onChange={(e) => onChangeTextColor(e.target.value)}
+                className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 cursor-pointer"
+              />
+            </label>
+          ) : null}
+          {onChangeCtaColor ? (
+            <label className="block space-y-1">
+              <span className="text-[var(--text-secondary)]">CTA colour</span>
+              <input
+                type="color"
+                value={ctaColor}
+                onChange={(e) => onChangeCtaColor(e.target.value)}
+                className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 cursor-pointer"
+              />
+            </label>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="flex items-center gap-2">
         <button

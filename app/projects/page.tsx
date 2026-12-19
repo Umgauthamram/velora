@@ -15,7 +15,7 @@ async function ProjectsGate() {
   }
 
   const db = getDb();
-  const [rows, links] = await Promise.all([
+  const [rows, links, allAssets] = await Promise.all([
     db
       .select()
       .from(projects)
@@ -30,6 +30,19 @@ async function ProjectsGate() {
       .from(projectAssets)
       .innerJoin(assets, eq(projectAssets.assetId, assets.id))
       .where(eq(projectAssets.ownerId, session.user.id)),
+    db
+      .select({
+        id: assets.id,
+        generationId: assets.generationId,
+        mediaType: assets.mediaType,
+        mimeType: assets.mimeType,
+        storageKey: assets.storageKey,
+        createdAt: assets.createdAt,
+      })
+      .from(assets)
+      .where(eq(assets.ownerId, session.user.id))
+      .orderBy(desc(assets.createdAt))
+      .limit(100),
   ]);
 
   const countByProject = new Map<string, number>();
@@ -47,17 +60,52 @@ async function ProjectsGate() {
     }
   }
 
+  const generatedItems = allAssets
+    .filter(
+      (a) =>
+        a.generationId !== null &&
+        a.mediaType === "image" &&
+        a.mimeType.startsWith("image/") &&
+        !a.mimeType.includes("svg")
+    )
+    .map((a) => ({
+      id: a.id,
+      mediaType: "image" as const,
+      mimeType: a.mimeType,
+      previewUrl: toBrowserAssetUrl(a.id, a.storageKey),
+      savedAt: a.createdAt.toISOString(),
+    }));
+
+  const editedItems = allAssets
+    .filter(
+      (a) =>
+        a.storageKey.includes("/campaign/") &&
+        a.mediaType === "image" &&
+        a.mimeType.startsWith("image/")
+    )
+    .map((a) => ({
+      id: a.id,
+      mediaType: "image" as const,
+      mimeType: a.mimeType,
+      previewUrl: toBrowserAssetUrl(a.id, a.storageKey),
+      savedAt: a.createdAt.toISOString(),
+    }));
+
   return (
     <ProjectsGallery
       userRole={session.user.role}
-      initialProjects={rows.map((p) => ({
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        itemCount: countByProject.get(p.id) ?? 0,
-        coverUrl: coverByProject.get(p.id) ?? null,
-        updatedAt: p.updatedAt.toISOString(),
-      }))}
+      generatedItems={generatedItems}
+      editedItems={editedItems}
+      initialProjects={rows
+        .filter((p) => p.name !== "Edited Pictures")
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          itemCount: countByProject.get(p.id) ?? 0,
+          coverUrl: coverByProject.get(p.id) ?? null,
+          updatedAt: p.updatedAt.toISOString(),
+        }))}
     />
   );
 }

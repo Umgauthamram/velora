@@ -34,3 +34,22 @@
   - `pnpm.cmd build`: Passed (25 routes)
 - **Restrictions Honored**: Zero new fal generations, zero AI API calls, zero ticket deductions, `.env.local` and `.env.example` untouched, no automatic push/deploy.
 - **Manual Browser Rehearsal Note**: Please perform a quick signed-in browser check of `/campaign` (upload/project image → switch templates & formats → paint a Depth Text mask → apply a Photo Grade → export Square 1080×1080 and Story 1080×1920 PNGs at non-100% zoom) before pushing/deploying.
+
+## Phases 71–80 Summary (Final Release Hardening)
+- **Phase 71**: Baseline confirmed at `f892fa1` on `main`.
+- **Phase 72 (`cafb4ef`)**: Fixed Depth Text interaction and masking:
+  - Exclusive masking mode disables dragging, selection, and layer-modifying shortcuts while painting (`Escape` exits painting mode).
+  - Replaced photo-on-top-of-scrims compositing with **inverse text masking** (`renderMaskedTextCanvas` using `destination-out` directly on behind-subject text layers), eliminating bright halos, seams, and brightness differences.
+  - Added live circular brush cursor (`0.5%–15%`, default `2.5%`) and live stroke preview excluded from export.
+  - Added per-layer `In front of subject` / `Behind subject` toggle in `PropertiesPanel`.
+  - Moved `maskStrokes` into `CampaignDocument` / `campaignHistoryReducer` so undo/redo orders mask strokes, text moves, and filters in exact chronological history.
+- **Phase 73 (`2e9c419`)**: Fixed text clipping by removing fixed `height` on Konva text nodes so wrapped lines auto-expand, and added `lib/campaign/text-fit.ts` (`fitTextToBox`) to prevent silent word dropping.
+- **Phase 74 (`9330597`)**: Preserved custom `userCreated` layers, `locked` state, `behindSubject`, `maskStrokes`, and `userPositioned` normalized placement across format/template switches; prevented deleting locked layers; added `beforeunload` and `Change image` unsaved-changes confirmation; skipped locked layers during bulk copy suggestions.
+- **Phase 75–78**: Removed hardcoded perfume/NOIR defaults from recommendations and templates; added keyword-based `detectProductCategory()` (so `"running shoes"` maps to `footwear`, never fragrance copy); lifted `brief` and `variantIdx` state into `CampaignWorkspace` so switching sidebar tabs never resets user input; added `Category` and `Audience` fields. Expanded `tests/campaign.test.ts` to 12 regression tests.
+- **Verification**:
+  - `pnpm.cmd lint`: Passed (0 errors)
+  - `pnpm.cmd typecheck`: Passed (0 errors)
+  - `pnpm.cmd test`: Passed (7 test files, 51 tests)
+  - `pnpm.cmd build`: Passed (25 routes)
+- **Restrictions Honored**: Zero new fal generations, zero external AI calls, zero ticket deductions, `.env.local` and `.env.example` untouched, no automatic push/deploy.
+- **Manual Browser Rehearsal Note**: Before recording, run a quick signed-in local browser check verifying: (1) painting across the bottle cap with `Luxury Editorial` + `Cinematic` moves zero text and produces zero halo, (2) switching `Copy → Photo → Copy` preserves `"running shoes"`, (3) `"Introducing Luxury perfume."` renders all words in `Bold Typography` Portrait, and (4) exported Square `1080×1080` and Story `1080×1920` PNGs have exact dimensions.

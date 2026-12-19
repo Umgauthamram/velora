@@ -5,7 +5,9 @@ import {
   FolderKanban,
   LayoutTemplate,
   Menu,
+  MessageSquare,
   PanelLeftClose,
+  Plus,
   Settings,
   Shield,
   Sparkles,
@@ -14,8 +16,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { VeloraLogo } from "../ui/VeloraLogo.tsx";
+
+interface RecentChatItem {
+  id: string;
+  title: string | null;
+  updatedAt: string;
+}
 
 export function AppShell({
   title,
@@ -31,7 +39,25 @@ export function AppShell({
   const pathname = usePathname();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [recentChats, setRecentChats] = useState<RecentChatItem[]>([]);
   const isAdmin = userRole === "admin" || userRole === "super_admin";
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/conversations", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { conversations?: RecentChatItem[] } | null) => {
+        if (!cancelled && data?.conversations) {
+          setRecentChats(data.conversations);
+        }
+      })
+      .catch(() => {
+        // Keep sidebar clean if offline/unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
 
   const navItems = [
     { href: "/studio", label: "Studio", Icon: Sparkles, active: pathname === "/studio" },
@@ -145,6 +171,43 @@ export function AppShell({
           </Link>
         ) : null}
       </nav>
+
+      {!sidebarCollapsed ? (
+        <div className="flex-1 min-h-0 flex flex-col px-2.5 pt-5 pb-3">
+          <div className="flex items-center justify-between px-2 pb-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              Recent
+            </span>
+            <Link
+              href="/studio"
+              onClick={() => setMobileMenuOpen(false)}
+              className="h-7 px-2.5 rounded-full bg-[var(--accent-primary)] text-[var(--accent-primary-fg)] text-xs font-medium inline-flex items-center gap-1 hover:opacity-90"
+            >
+              <Plus size={12} aria-hidden="true" />
+              <span>New chat</span>
+            </Link>
+          </div>
+          <div className="flex-1 overflow-y-auto space-y-0.5 pr-1">
+            {recentChats.length === 0 ? (
+              <p className="px-2 py-2 text-xs text-[var(--text-secondary)] opacity-75">
+                No recent chats yet.
+              </p>
+            ) : (
+              recentChats.map((chat) => (
+                <Link
+                  key={chat.id}
+                  href={`/studio?chat=${encodeURIComponent(chat.id)}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-300/40 dark:hover:bg-white/5 transition-colors"
+                >
+                  <MessageSquare size={13} className="shrink-0 opacity-70" aria-hidden="true" />
+                  <span className="truncate">{chat.title || "Untitled chat"}</span>
+                </Link>
+              ))
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 

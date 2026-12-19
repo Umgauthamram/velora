@@ -98,6 +98,9 @@ export interface CampaignLayer {
   maskStrokes?: CampaignMaskStroke[];
   // Depth Text: when true, text sits behind user-painted subject mask
   behindSubject?: boolean;
+  // Edit preservation metadata (Phase 74)
+  userCreated?: boolean;
+  userPositioned?: boolean;
   // Shape
   shapeKind?: "rect" | "circle" | "pill" | "line";
 }

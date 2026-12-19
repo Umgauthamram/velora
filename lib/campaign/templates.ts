@@ -145,7 +145,42 @@ export function buildTemplateDocument(
 
   const attachDepthMask = (layers: CampaignLayer[], srcLayer: CampaignLayer): CampaignLayer[] => {
     void srcLayer;
-    return [...layers, ...preservedLogos];
+    const customLayers = (existingDoc?.layers ?? []).filter(
+      (l) => l.userCreated && l.type !== "logo"
+    );
+    const scaleX = existingDoc ? width / existingDoc.width : 1;
+    const scaleY = existingDoc ? height / existingDoc.height : 1;
+    const uniform = Math.min(scaleX, scaleY);
+
+    const preservedCustom = customLayers.map((l) => {
+      const nextW = Math.min(width, Math.max(20, Math.round(l.width * scaleX)));
+      const nextH = Math.min(height, Math.max(20, Math.round(l.height * scaleY)));
+      const nextX = Math.max(0, Math.min(width - nextW, Math.round(l.x * scaleX)));
+      const nextY = Math.max(0, Math.min(height - nextH, Math.round(l.y * scaleY)));
+      return {
+        ...l,
+        x: nextX,
+        y: nextY,
+        width: l.type === "shape" && l.shapeKind === "circle" ? Math.max(20, Math.round(l.width * uniform)) : nextW,
+        height: l.type === "shape" && l.shapeKind === "circle" ? Math.max(20, Math.round(l.height * uniform)) : nextH,
+      };
+    });
+
+    // Preserve locked, visible, behindSubject, opacity, rotation on matching standard layers
+    const mergedStandard = layers.map((next) => {
+      const prev = existingDoc?.layers.find((p) => p.id === next.id);
+      if (!prev) return next;
+      return {
+        ...next,
+        locked: prev.locked,
+        visible: prev.visible,
+        opacity: prev.opacity,
+        rotation: prev.rotation,
+        behindSubject: prev.behindSubject ?? next.behindSubject,
+      };
+    });
+
+    return [...mergedStandard, ...preservedLogos, ...preservedCustom];
   };
 
   // Template A — Luxury Editorial (Primary default!)
@@ -1045,5 +1080,32 @@ export function reflowDocumentToFormat(
   const srcUrl =
     doc.layers.find((l) => l.type === "source-image")?.src ?? "";
   const templateId: CampaignTemplateId = doc.templateId ?? "luxury-editorial";
-  return buildTemplateDocument(templateId, targetFormat, srcUrl, doc);
+  const nextDoc = buildTemplateDocument(templateId, targetFormat, srcUrl, doc);
+
+  // Preserve normalized placement for manually repositioned standard layers.
+  const scaleX = targetFormat.width / doc.width;
+  const scaleY = targetFormat.height / doc.height;
+  return {
+    ...nextDoc,
+    layers: nextDoc.layers.map((layer) => {
+      const prev = doc.layers.find((p) => p.id === layer.id);
+      if (!prev || prev.userCreated || !prev.userPositioned || prev.type === "background") {
+        return layer;
+      }
+      const nextX = Math.max(
+        0,
+        Math.min(targetFormat.width - Math.min(layer.width, targetFormat.width), Math.round(prev.x * scaleX))
+      );
+      const nextY = Math.max(
+        0,
+        Math.min(targetFormat.height - Math.min(layer.height, targetFormat.height), Math.round(prev.y * scaleY))
+      );
+      return {
+        ...layer,
+        x: nextX,
+        y: nextY,
+        userPositioned: true,
+      };
+    }),
+  };
 }

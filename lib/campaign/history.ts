@@ -82,8 +82,17 @@ export function campaignHistoryReducer(
       };
 
     case "UPDATE_LAYER": {
+      const hasPos = "x" in action.patch || "y" in action.patch;
       const nextLayers = state.present.layers.map((layer) =>
-        layer.id === action.layerId ? { ...layer, ...action.patch } : layer
+        layer.id === action.layerId
+          ? {
+              ...layer,
+              ...action.patch,
+              ...(hasPos && action.patch.userPositioned === undefined
+                ? { userPositioned: true }
+                : {}),
+            }
+          : layer
       );
       const nextDoc: CampaignDocument = {
         ...state.present,
@@ -99,19 +108,20 @@ export function campaignHistoryReducer(
     }
 
     case "ADD_LAYER": {
+      const added: CampaignLayer = { ...action.layer, userCreated: true };
       const nextDoc: CampaignDocument = {
         ...state.present,
-        layers: [...state.present.layers, action.layer],
+        layers: [...state.present.layers, added],
       };
       return {
         ...pushHistory(state, nextDoc),
-        selectedLayerId: action.layer.id,
+        selectedLayerId: added.id,
       };
     }
 
     case "DELETE_LAYER": {
       const target = state.present.layers.find((l) => l.id === action.layerId);
-      if (!target || target.type === "background") {
+      if (!target || target.type === "background" || target.locked) {
         return state;
       }
       const nextDoc: CampaignDocument = {
@@ -143,6 +153,8 @@ export function campaignHistoryReducer(
         x: source.x + 24,
         y: source.y + 24,
         locked: false,
+        userCreated: true,
+        userPositioned: true,
       };
       const nextLayers = [...state.present.layers];
       nextLayers.splice(idx + 1, 0, copy);

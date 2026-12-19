@@ -185,6 +185,16 @@ export function CampaignWorkspace({
   }, [selectedImage, fitCanvasToViewport]);
 
   useEffect(() => {
+    if (history.past.length === 0) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [history.past.length]);
+
+  useEffect(() => {
     if (!selectedImage) return;
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
@@ -372,7 +382,18 @@ export function CampaignWorkspace({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedImage(null)}
+                  onClick={() => {
+                    if (
+                      history.past.length > 0 &&
+                      !window.confirm(
+                        "You have unsaved campaign edits. Change image and discard them?"
+                      )
+                    ) {
+                      return;
+                    }
+                    setIsMaskPainting(false);
+                    setSelectedImage(null);
+                  }}
                   className="h-8 px-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] text-xs font-medium hover:border-[var(--accent-brand)] cursor-pointer"
                 >
                   Change image
@@ -672,6 +693,7 @@ export function CampaignWorkspace({
                         cta,
                       }) => {
                         const nextLayers = history.present.layers.map((layer) => {
+                          if (layer.locked) return layer;
                           if (layer.type === "brand-text") {
                             return { ...layer, text: brandName };
                           }

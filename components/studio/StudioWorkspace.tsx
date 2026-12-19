@@ -2,6 +2,7 @@
 
 import {
   FolderKanban,
+  LayoutTemplate,
   Menu,
   MessageSquareDot,
   MoreVertical,
@@ -632,8 +633,8 @@ export function StudioWorkspace({
             onClick={() => setMobileMenuOpen(false)}
             className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
               pathname === "/studio"
-                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+                ? "bg-zinc-300/80 dark:bg-[#2A3033] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-300/40 dark:hover:bg-white/5"
             }`}
           >
             <Sparkles size={18} aria-hidden="true" />
@@ -641,12 +642,25 @@ export function StudioWorkspace({
           </Link>
 
           <Link
+            href="/campaign"
+            onClick={() => setMobileMenuOpen(false)}
+            className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
+              pathname.startsWith("/campaign")
+                ? "bg-zinc-300/80 dark:bg-[#2A3033] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-300/40 dark:hover:bg-white/5"
+            }`}
+          >
+            <LayoutTemplate size={18} aria-hidden="true" />
+            {!sidebarCollapsed ? <span>Campaign</span> : null}
+          </Link>
+
+          <Link
             href="/projects"
             onClick={() => setMobileMenuOpen(false)}
             className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
               pathname.startsWith("/projects")
-                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+                ? "bg-zinc-300/80 dark:bg-[#2A3033] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-300/40 dark:hover:bg-white/5"
             }`}
           >
             <FolderKanban size={18} aria-hidden="true" />
@@ -658,8 +672,8 @@ export function StudioWorkspace({
             onClick={() => setMobileMenuOpen(false)}
             className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
               pathname.startsWith("/skills")
-                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+                ? "bg-zinc-300/80 dark:bg-[#2A3033] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-300/40 dark:hover:bg-white/5"
             }`}
           >
             <Wand2 size={18} aria-hidden="true" />
@@ -671,8 +685,8 @@ export function StudioWorkspace({
             onClick={() => setMobileMenuOpen(false)}
             className={`h-10 px-3.5 rounded-full text-sm flex items-center gap-2.5 transition-colors ${
               pathname.startsWith("/settings")
-                ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--text-primary)] font-medium"
-                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+                ? "bg-zinc-300/80 dark:bg-[#2A3033] text-[var(--text-primary)] font-medium"
+                : "text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-zinc-300/40 dark:hover:bg-white/5"
             }`}
           >
             <Settings size={18} aria-hidden="true" />
@@ -685,8 +699,8 @@ export function StudioWorkspace({
               onClick={() => setMobileMenuOpen(false)}
               className={`h-10 px-3.5 rounded-full text-sm font-medium flex items-center gap-2.5 transition-colors ${
                 pathname.startsWith("/admin")
-                  ? "bg-zinc-200/80 dark:bg-[#242A2C] text-[var(--accent-brand)]"
-                  : "text-[var(--accent-brand)] hover:bg-zinc-200/40 dark:hover:bg-white/5"
+                  ? "bg-zinc-300/80 dark:bg-[#2A3033] text-[var(--accent-brand)]"
+                  : "text-[var(--accent-brand)] hover:bg-zinc-300/40 dark:hover:bg-white/5"
               }`}
             >
               <Shield size={18} aria-hidden="true" />

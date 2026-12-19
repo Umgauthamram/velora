@@ -23,7 +23,12 @@ export interface CampaignProjectImageOption {
   createdAt: string;
 }
 
-async function CampaignGate({ assetId }: { assetId?: string }) {
+async function CampaignGate({
+  searchParams,
+}: {
+  searchParams: Promise<{ assetId?: string }>;
+}) {
+  const { assetId } = await searchParams;
   const session = await requireActiveSession();
 
   if (!session.ok) {
@@ -136,15 +141,14 @@ async function CampaignGate({ assetId }: { assetId?: string }) {
   );
 }
 
-export default async function CampaignPage({
+export default function CampaignPage({
   searchParams,
 }: {
   searchParams: Promise<{ assetId?: string }>;
 }) {
-  const params = await searchParams;
   return (
     <Suspense fallback={<StudioSkeleton />}>
-      <CampaignGate assetId={params.assetId} />
+      <CampaignGate searchParams={searchParams} />
     </Suspense>
   );
 }

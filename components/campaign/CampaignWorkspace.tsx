@@ -84,6 +84,7 @@ export function CampaignWorkspace({
   const [maskBrushMode, setMaskBrushMode] = useState<"keep" | "erase">("keep");
   const [maskBrushSize, setMaskBrushSize] = useState(0.06);
   const [maskStrokes, setMaskStrokes] = useState<CampaignMaskStroke[]>([]);
+  const [activeTab, setActiveTab] = useState<"design" | "photo" | "copy" | "layers">("design");
   const [activeTemplateId, setActiveTemplateId] =
     useState<CampaignTemplateId>("luxury-editorial");
   const [palette, setPalette] = useState<string[]>([]);
@@ -495,153 +496,237 @@ export function CampaignWorkspace({
                 />
               </div>
 
-              <aside className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-5 overflow-y-auto">
-                <TemplatePicker
-                  activeTemplateId={history.present.templateId ?? activeTemplateId}
-                  sourceUrl={selectedImage.url}
-                  onSelectTemplate={(templateId) => {
-                    setActiveTemplateId(templateId);
-                    const fmt =
-                      DEFAULT_CAMPAIGN_FORMATS.find(
-                        (f) => f.id === history.present.formatId
-                      ) ?? DEFAULT_CAMPAIGN_FORMATS[0];
-                    dispatch({
-                      type: "REPLACE_DOCUMENT",
-                      document: buildTemplateDocument(
-                        templateId,
-                        fmt,
-                        selectedImage.url,
-                        history.present
-                      ),
-                    });
-                  }}
-                />
-                <DepthTextPanel
-                  isMaskPainting={isMaskPainting}
-                  maskBrushMode={maskBrushMode}
-                  maskBrushSize={maskBrushSize}
-                  strokeCount={maskStrokes.length}
-                  onTogglePainting={() => setIsMaskPainting((v) => !v)}
-                  onChangeBrushMode={setMaskBrushMode}
-                  onChangeBrushSize={setMaskBrushSize}
-                  onClearMask={() => {
-                    setMaskStrokes([]);
-                    setIsMaskPainting(false);
-                  }}
-                />
-                <FiltersPanel
-                  filters={
-                    history.present.layers.find((l) => l.type === "source-image")
-                      ?.filters
-                  }
-                  sourceUrl={selectedImage.url}
-                  onChange={(nextFilters) => {
-                    const nextLayers = history.present.layers.map((layer) =>
-                      layer.type === "source-image" || layer.isForegroundMask
-                        ? { ...layer, filters: nextFilters }
-                        : layer
-                    );
-                    dispatch({
-                      type: "REPLACE_DOCUMENT",
-                      document: { ...history.present, layers: nextLayers },
-                    });
-                  }}
-                />
-                {palette.length > 0 ? (
-                  <div className="space-y-1.5">
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] px-1">
-                      Image Palette
-                    </h2>
-                    <div className="flex flex-wrap gap-2 px-1">
-                      {palette.map((hex) => (
-                        <button
-                          key={hex}
-                          type="button"
-                          title={`Apply ${hex} to background`}
-                          onClick={() =>
-                            dispatch({
-                              type: "UPDATE_LAYER",
-                              layerId: "bg-1",
-                              patch: {
-                                backgroundColor: hex,
-                                gradientTo: undefined,
-                              },
-                            })
+              <aside className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] flex flex-col overflow-hidden max-h-[calc(100vh-12rem)]">
+                <div className="grid grid-cols-4 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-1 gap-1 shrink-0">
+                  {(
+                    [
+                      { id: "design", label: "Design" },
+                      { id: "photo", label: "Photo" },
+                      { id: "copy", label: "Copy" },
+                      { id: "layers", label: "Layers" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`h-8 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${
+                        activeTab === tab.id
+                          ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-sm"
+                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="p-4 space-y-4 overflow-y-auto flex-1">
+                  {activeTab === "design" ? (
+                    <>
+                      <TemplatePicker
+                        activeTemplateId={history.present.templateId ?? activeTemplateId}
+                        sourceUrl={selectedImage.url}
+                        onSelectTemplate={(templateId) => {
+                          setActiveTemplateId(templateId);
+                          const fmt =
+                            DEFAULT_CAMPAIGN_FORMATS.find(
+                              (f) => f.id === history.present.formatId
+                            ) ?? DEFAULT_CAMPAIGN_FORMATS[0];
+                          dispatch({
+                            type: "REPLACE_DOCUMENT",
+                            document: buildTemplateDocument(
+                              templateId,
+                              fmt,
+                              selectedImage.url,
+                              history.present
+                            ),
+                          });
+                        }}
+                      />
+                      {palette.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between px-1">
+                            <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                              Image Palette
+                            </h2>
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              {selectedLayer ? `→ ${selectedLayer.name}` : "→ Background"}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-2 px-1">
+                            {palette.map((hex) => (
+                              <button
+                                key={hex}
+                                type="button"
+                                title={`Apply ${hex} to ${selectedLayer ? selectedLayer.name : "background"}`}
+                                onClick={() => {
+                                  if (
+                                    selectedLayer &&
+                                    (selectedLayer.type === "brand-text" ||
+                                      selectedLayer.type === "headline" ||
+                                      selectedLayer.type === "supporting-text")
+                                  ) {
+                                    dispatch({
+                                      type: "UPDATE_LAYER",
+                                      layerId: selectedLayer.id,
+                                      patch: { fill: hex },
+                                    });
+                                  } else if (selectedLayer) {
+                                    dispatch({
+                                      type: "UPDATE_LAYER",
+                                      layerId: selectedLayer.id,
+                                      patch: {
+                                        backgroundColor: hex,
+                                        gradientTo: undefined,
+                                      },
+                                    });
+                                  } else {
+                                    dispatch({
+                                      type: "UPDATE_LAYER",
+                                      layerId: "bg-1",
+                                      patch: {
+                                        backgroundColor: hex,
+                                        gradientTo: undefined,
+                                      },
+                                    });
+                                  }
+                                  toast.success(`Applied ${hex}`);
+                                }}
+                                className="group flex flex-col items-center gap-0.5 cursor-pointer"
+                              >
+                                <span
+                                  className="h-7 w-7 rounded-full border border-[var(--border-subtle)] group-hover:scale-110 transition-transform block"
+                                  style={{ backgroundColor: hex }}
+                                />
+                                <span className="text-[9px] text-[var(--text-muted)] font-mono">
+                                  {hex}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      <PropertiesPanel
+                        layer={selectedLayer}
+                        onChange={(layerId, patch) =>
+                          dispatch({ type: "UPDATE_LAYER", layerId, patch })
+                        }
+                      />
+                    </>
+                  ) : null}
+
+                  {activeTab === "photo" ? (
+                    <>
+                      <DepthTextPanel
+                        isMaskPainting={isMaskPainting}
+                        maskBrushMode={maskBrushMode}
+                        maskBrushSize={maskBrushSize}
+                        strokeCount={maskStrokes.length}
+                        onTogglePainting={() => setIsMaskPainting((v) => !v)}
+                        onChangeBrushMode={setMaskBrushMode}
+                        onChangeBrushSize={setMaskBrushSize}
+                        onClearMask={() => {
+                          setMaskStrokes([]);
+                          setIsMaskPainting(false);
+                        }}
+                      />
+                      <FiltersPanel
+                        filters={
+                          history.present.layers.find((l) => l.type === "source-image")
+                            ?.filters
+                        }
+                        sourceUrl={selectedImage.url}
+                        onChange={(nextFilters) => {
+                          const nextLayers = history.present.layers.map((layer) =>
+                            layer.type === "source-image" || layer.isForegroundMask
+                              ? { ...layer, filters: nextFilters }
+                              : layer
+                          );
+                          dispatch({
+                            type: "REPLACE_DOCUMENT",
+                            document: { ...history.present, layers: nextLayers },
+                          });
+                        }}
+                      />
+                    </>
+                  ) : null}
+
+                  {activeTab === "copy" ? (
+                    <SuggestionsPanel
+                      onApplyToCanvas={({
+                        brandName,
+                        headline,
+                        supportingText,
+                        cta,
+                      }) => {
+                        const nextLayers = history.present.layers.map((layer) => {
+                          if (layer.type === "brand-text") {
+                            return { ...layer, text: brandName };
                           }
-                          className="h-7 w-7 rounded-full border border-[var(--border-subtle)] cursor-pointer hover:scale-110 transition-transform"
-                          style={{ backgroundColor: hex }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-                <SuggestionsPanel
-                  onApplyToCanvas={({
-                    brandName,
-                    headline,
-                    supportingText,
-                    cta,
-                  }) => {
-                    const nextLayers = history.present.layers.map((layer) => {
-                      if (layer.type === "brand-text") {
-                        return { ...layer, text: brandName };
-                      }
-                      if (layer.type === "headline") {
-                        return { ...layer, text: headline };
-                      }
-                      if (layer.type === "supporting-text") {
-                        return { ...layer, text: supportingText };
-                      }
-                      if (layer.type === "cta") {
-                        return { ...layer, text: cta };
-                      }
-                      return layer;
-                    });
-                    dispatch({
-                      type: "REPLACE_DOCUMENT",
-                      document: { ...history.present, layers: nextLayers },
-                    });
-                  }}
-                />
-                <PropertiesPanel
-                  layer={selectedLayer}
-                  onChange={(layerId, patch) =>
-                    dispatch({ type: "UPDATE_LAYER", layerId, patch })
-                  }
-                />
-                <LayerPanel
-                  layers={history.present.layers}
-                  selectedLayerId={history.selectedLayerId}
-                  onSelect={(layerId) =>
-                    dispatch({ type: "SELECT_LAYER", layerId })
-                  }
-                  onToggleVisibility={(layerId) =>
-                    dispatch({ type: "TOGGLE_VISIBILITY", layerId })
-                  }
-                  onToggleLock={(layerId) =>
-                    dispatch({ type: "TOGGLE_LOCK", layerId })
-                  }
-                  onMoveForward={(layerId) =>
-                    dispatch({
-                      type: "REORDER_LAYER",
-                      layerId,
-                      direction: "forward",
-                    })
-                  }
-                  onMoveBackward={(layerId) =>
-                    dispatch({
-                      type: "REORDER_LAYER",
-                      layerId,
-                      direction: "backward",
-                    })
-                  }
-                  onDuplicate={(layerId) =>
-                    dispatch({ type: "DUPLICATE_LAYER", layerId })
-                  }
-                  onDelete={(layerId) =>
-                    dispatch({ type: "DELETE_LAYER", layerId })
-                  }
-                />
+                          if (layer.type === "headline") {
+                            return { ...layer, text: headline };
+                          }
+                          if (layer.type === "supporting-text") {
+                            return { ...layer, text: supportingText };
+                          }
+                          if (layer.type === "cta") {
+                            return { ...layer, text: cta };
+                          }
+                          return layer;
+                        });
+                        dispatch({
+                          type: "REPLACE_DOCUMENT",
+                          document: { ...history.present, layers: nextLayers },
+                        });
+                      }}
+                    />
+                  ) : null}
+
+                  {activeTab === "layers" ? (
+                    <>
+                      <PropertiesPanel
+                        layer={selectedLayer}
+                        onChange={(layerId, patch) =>
+                          dispatch({ type: "UPDATE_LAYER", layerId, patch })
+                        }
+                      />
+                      <LayerPanel
+                        layers={history.present.layers}
+                        selectedLayerId={history.selectedLayerId}
+                        onSelect={(layerId) =>
+                          dispatch({ type: "SELECT_LAYER", layerId })
+                        }
+                        onToggleVisibility={(layerId) =>
+                          dispatch({ type: "TOGGLE_VISIBILITY", layerId })
+                        }
+                        onToggleLock={(layerId) =>
+                          dispatch({ type: "TOGGLE_LOCK", layerId })
+                        }
+                        onMoveForward={(layerId) =>
+                          dispatch({
+                            type: "REORDER_LAYER",
+                            layerId,
+                            direction: "forward",
+                          })
+                        }
+                        onMoveBackward={(layerId) =>
+                          dispatch({
+                            type: "REORDER_LAYER",
+                            layerId,
+                            direction: "backward",
+                          })
+                        }
+                        onDuplicate={(layerId) =>
+                          dispatch({ type: "DUPLICATE_LAYER", layerId })
+                        }
+                        onDelete={(layerId) =>
+                          dispatch({ type: "DELETE_LAYER", layerId })
+                        }
+                      />
+                    </>
+                  ) : null}
+                </div>
               </aside>
             </div>
           </div>

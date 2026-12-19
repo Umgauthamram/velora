@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  CAMPAIGN_FONT_OPTIONS,
+  TYPOGRAPHY_PRESETS,
+} from "../../lib/campaign/typography.ts";
 import type { CampaignLayer, ImageFitMode } from "../../lib/campaign/types.ts";
 
 interface PropertiesPanelProps {
@@ -70,6 +74,122 @@ export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
                 className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 cursor-pointer"
               />
             </label>
+          </div>
+          <div className="space-y-1">
+            <span className="text-[var(--text-secondary)] block">Presets</span>
+            <div className="flex flex-wrap gap-1">
+              {TYPOGRAPHY_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onChange(layer.id, preset.patch)}
+                  className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[10px] hover:border-[var(--accent-brand)] cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="block space-y-1">
+            <span className="text-[var(--text-secondary)]">Font family</span>
+            <select
+              value={layer.fontFamily ?? CAMPAIGN_FONT_OPTIONS[4].value}
+              onChange={(e) =>
+                onChange(layer.id, { fontFamily: e.target.value })
+              }
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1.5 text-xs"
+            >
+              {CAMPAIGN_FONT_OPTIONS.map((font) => (
+                <option key={font.id} value={font.value}>
+                  {font.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block space-y-1">
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>Tracking</span>
+                <span>{Math.round(layer.letterSpacing ?? 0)}</span>
+              </div>
+              <input
+                type="range"
+                min={-6}
+                max={28}
+                step={1}
+                value={layer.letterSpacing ?? 0}
+                onChange={(e) =>
+                  onChange(layer.id, { letterSpacing: Number(e.target.value) })
+                }
+                className="w-full accent-[var(--accent-brand)] cursor-pointer"
+              />
+            </label>
+            <label className="block space-y-1">
+              <div className="flex justify-between text-[var(--text-secondary)]">
+                <span>Line height</span>
+                <span>{(layer.lineHeight ?? 1.18).toFixed(2)}</span>
+              </div>
+              <input
+                type="range"
+                min={0.8}
+                max={2}
+                step={0.05}
+                value={layer.lineHeight ?? 1.18}
+                onChange={(e) =>
+                  onChange(layer.id, { lineHeight: Number(e.target.value) })
+                }
+                className="w-full accent-[var(--accent-brand)] cursor-pointer"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            <button
+              type="button"
+              onClick={() =>
+                onChange(layer.id, {
+                  textTransform:
+                    layer.textTransform === "uppercase" ? "none" : "uppercase",
+                })
+              }
+              className={`h-7 rounded-md border text-[10px] cursor-pointer ${
+                layer.textTransform === "uppercase"
+                  ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+              }`}
+            >
+              AA Upper
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onChange(layer.id, {
+                  fontStyle: layer.fontStyle === "italic" ? "normal" : "italic",
+                })
+              }
+              className={`h-7 rounded-md border text-[10px] italic cursor-pointer ${
+                layer.fontStyle === "italic"
+                  ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+              }`}
+            >
+              Italic
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onChange(layer.id, {
+                  strokeWidth: (layer.strokeWidth ?? 0) > 0 ? 0 : 2,
+                  stroke: layer.stroke ?? "#ffffff",
+                })
+              }
+              className={`h-7 rounded-md border text-[10px] cursor-pointer ${
+                (layer.strokeWidth ?? 0) > 0
+                  ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+              }`}
+            >
+              Outline
+            </button>
           </div>
           {layer.type !== "cta" ? (
             <div className="space-y-1">

@@ -1,6 +1,6 @@
 "use client";
 
-import type { CampaignLayer } from "../../lib/campaign/types.ts";
+import type { CampaignLayer, ImageFitMode } from "../../lib/campaign/types.ts";
 
 interface PropertiesPanelProps {
   layer: CampaignLayer | null;
@@ -51,7 +51,7 @@ export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
               <input
                 type="number"
                 min={10}
-                max={180}
+                max={280}
                 value={layer.fontSize ?? 24}
                 onChange={(e) =>
                   onChange(layer.id, {
@@ -72,7 +72,7 @@ export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
             </label>
           </div>
           {layer.type !== "cta" ? (
-            <label className="block space-y-1">
+            <div className="space-y-1">
               <span className="text-[var(--text-secondary)]">Alignment</span>
               <div className="grid grid-cols-3 gap-1">
                 {(["left", "center", "right"] as const).map((align) => (
@@ -90,7 +90,7 @@ export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
                   </button>
                 ))}
               </div>
-            </label>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -113,7 +113,7 @@ export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
               className="h-8 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 cursor-pointer"
             />
           </label>
-          {layer.type === "background" ? (
+          {layer.type === "background" || layer.type === "overlay" ? (
             <label className="block space-y-1">
               <span className="text-[var(--text-secondary)]">Gradient end</span>
               <input
@@ -126,6 +126,150 @@ export function PropertiesPanel({ layer, onChange }: PropertiesPanelProps) {
               />
             </label>
           ) : null}
+        </div>
+      ) : null}
+
+      {layer.type === "source-image" || layer.type === "logo" ? (
+        <div className="space-y-2.5 border-t border-[var(--border-subtle)] pt-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[var(--text-secondary)]">Image fit</span>
+            <button
+              type="button"
+              onClick={() =>
+                onChange(layer.id, {
+                  fitMode: layer.type === "logo" ? "fit" : "fill",
+                  imageZoom: 1,
+                  focalX: 0.5,
+                  focalY: 0.5,
+                  rotation: 0,
+                  flipX: false,
+                })
+              }
+              className="text-[10px] text-[var(--accent-brand)] hover:underline cursor-pointer"
+            >
+              Reset
+            </button>
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {(["fit", "fill", "original"] as ImageFitMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => onChange(layer.id, { fitMode: mode })}
+                className={`h-7 rounded-md border text-[11px] capitalize cursor-pointer ${
+                  (layer.fitMode ?? (layer.type === "logo" ? "fit" : "fill")) ===
+                  mode
+                    ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+          <label className="block space-y-1">
+            <div className="flex items-center justify-between text-[var(--text-secondary)]">
+              <span>Image zoom</span>
+              <span>{(layer.imageZoom ?? 1).toFixed(2)}×</span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={3}
+              step={0.05}
+              value={layer.imageZoom ?? 1}
+              onChange={(e) =>
+                onChange(layer.id, { imageZoom: Number(e.target.value) })
+              }
+              className="w-full accent-[var(--accent-brand)] cursor-pointer"
+            />
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block space-y-1">
+              <div className="flex items-center justify-between text-[var(--text-secondary)]">
+                <span>Crop X</span>
+                <span>{Math.round((layer.focalX ?? 0.5) * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={layer.focalX ?? 0.5}
+                onChange={(e) =>
+                  onChange(layer.id, { focalX: Number(e.target.value) })
+                }
+                className="w-full accent-[var(--accent-brand)] cursor-pointer"
+              />
+            </label>
+            <label className="block space-y-1">
+              <div className="flex items-center justify-between text-[var(--text-secondary)]">
+                <span>Crop Y</span>
+                <span>{Math.round((layer.focalY ?? 0.5) * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.02}
+                value={layer.focalY ?? 0.5}
+                onChange={(e) =>
+                  onChange(layer.id, { focalY: Number(e.target.value) })
+                }
+                className="w-full accent-[var(--accent-brand)] cursor-pointer"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block space-y-1">
+              <div className="flex items-center justify-between text-[var(--text-secondary)]">
+                <span>Rotation</span>
+                <span>{Math.round(layer.rotation)}°</span>
+              </div>
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                step={1}
+                value={layer.rotation}
+                onChange={(e) =>
+                  onChange(layer.id, { rotation: Number(e.target.value) })
+                }
+                className="w-full accent-[var(--accent-brand)] cursor-pointer"
+              />
+            </label>
+            <div className="space-y-1">
+              <span className="text-[var(--text-secondary)] block">Flip</span>
+              <button
+                type="button"
+                onClick={() => onChange(layer.id, { flipX: !layer.flipX })}
+                className={`h-7 w-full rounded-md border text-[11px] cursor-pointer ${
+                  layer.flipX
+                    ? "border-[var(--accent-brand)] bg-[var(--accent-brand)]/15 text-[var(--text-primary)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                }`}
+              >
+                {layer.flipX ? "Flipped" : "Normal"}
+              </button>
+            </div>
+          </div>
+          <label className="block space-y-1">
+            <div className="flex items-center justify-between text-[var(--text-secondary)]">
+              <span>Corner radius</span>
+              <span>{Math.round(layer.borderRadius ?? 0)}px</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={64}
+              step={2}
+              value={layer.borderRadius ?? 0}
+              onChange={(e) =>
+                onChange(layer.id, { borderRadius: Number(e.target.value) })
+              }
+              className="w-full accent-[var(--accent-brand)] cursor-pointer"
+            />
+          </label>
         </div>
       ) : null}
 

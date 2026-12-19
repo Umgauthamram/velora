@@ -12,6 +12,7 @@ import {
   Text,
   Transformer,
 } from "react-konva";
+import { computeImageCrop } from "../../lib/campaign/image-fit.ts";
 import type { CampaignDocument, CampaignLayer } from "../../lib/campaign/types.ts";
 
 interface CampaignCanvasProps {
@@ -275,22 +276,73 @@ export function CampaignCanvas({
                     width={layer.width}
                     height={layer.height}
                     fill="#1e293b"
-                    cornerRadius={layer.borderRadius ?? 12}
+                    cornerRadius={layer.borderRadius ?? 0}
                   />
                 );
               }
+              const crop = computeImageCrop({
+                frameWidth: layer.width,
+                frameHeight: layer.height,
+                naturalWidth: layer.naturalWidth ?? img.naturalWidth,
+                naturalHeight: layer.naturalHeight ?? img.naturalHeight,
+                fitMode: layer.fitMode ?? (layer.type === "logo" ? "fit" : "fill"),
+                imageZoom: layer.imageZoom ?? 1,
+                focalX: layer.focalX ?? 0.5,
+                focalY: layer.focalY ?? 0.5,
+              });
+              const flipped = Boolean(layer.flipX);
               return (
-                <KonvaImage
+                <Group
                   key={layer.id}
                   ref={(node) => {
                     nodeRefs.current[layer.id] = node;
                   }}
                   {...commonProps}
-                  image={img}
                   width={layer.width}
                   height={layer.height}
-                  cornerRadius={layer.borderRadius ?? 0}
-                />
+                  clipFunc={
+                    layer.borderRadius
+                      ? (ctx) => {
+                          const r = Math.min(
+                            layer.borderRadius ?? 0,
+                            layer.width / 2,
+                            layer.height / 2
+                          );
+                          ctx.beginPath();
+                          ctx.moveTo(r, 0);
+                          ctx.lineTo(layer.width - r, 0);
+                          ctx.quadraticCurveTo(layer.width, 0, layer.width, r);
+                          ctx.lineTo(layer.width, layer.height - r);
+                          ctx.quadraticCurveTo(
+                            layer.width,
+                            layer.height,
+                            layer.width - r,
+                            layer.height
+                          );
+                          ctx.lineTo(r, layer.height);
+                          ctx.quadraticCurveTo(0, layer.height, 0, layer.height - r);
+                          ctx.lineTo(0, r);
+                          ctx.quadraticCurveTo(0, 0, r, 0);
+                          ctx.closePath();
+                        }
+                      : undefined
+                  }
+                >
+                  <KonvaImage
+                    image={img}
+                    x={flipped ? crop.drawX + crop.drawWidth : crop.drawX}
+                    y={crop.drawY}
+                    width={crop.drawWidth}
+                    height={crop.drawHeight}
+                    scaleX={flipped ? -1 : 1}
+                    crop={{
+                      x: crop.cropX,
+                      y: crop.cropY,
+                      width: crop.cropWidth,
+                      height: crop.cropHeight,
+                    }}
+                  />
+                </Group>
               );
             }
 
